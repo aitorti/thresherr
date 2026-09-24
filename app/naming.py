@@ -64,6 +64,47 @@ def short_language(lang: str | None) -> str | None:
     return _LANG_SHORT.get(lang, lang).upper()
 
 
+# *arr video codec vocabulary (Radarr/Sonarr MediaInfoFormatter): ffprobe
+# reports the codec FAMILY ("h264", "hevc") while *arr labels it the way users
+# and scene names call it ("x264", "x265"). We map deterministically and do NOT
+# consult the release name the way *arr does, so the label never depends on how
+# the file happens to be called.
+_VIDEO_CODEC_LABELS = {
+    "h264": "x264",
+    "avc": "x264",
+    "hevc": "x265",
+    "h265": "x265",
+    "mpeg2video": "MPEG2",
+    "mpeg1video": "MPEG",
+    "mpeg4": "MPEG4",
+    "vc1": "VC1",
+    "vc1image": "VC1",
+    "av1": "AV1",
+    "vp6": "VP6", "vp6a": "VP6", "vp6f": "VP6",
+    "vp7": "VP7", "vp8": "VP8", "vp9": "VP9",
+    "wmv1": "WMV", "wmv2": "WMV", "wmv3": "WMV", "wmv3image": "WMV",
+    "mjpeg": "MJPEG",
+}
+
+
+def short_video_codec(codec: str | None) -> str | None:
+    """ffprobe codec -> *arr style label: h264 -> x264, hevc -> x265.
+
+    Unknown codecs are uppercased as-is (never invented, never dropped), the
+    same convention as short_language(). The XviD/DivX distinction *arr makes
+    needs the AVI codec tag, which the summary does not carry, so MPEG-4 Part 2
+    keeps its own name instead of guessing a brand.
+    """
+    if not codec:
+        return None
+    key = codec.strip().lower()
+    if key in _VIDEO_CODEC_LABELS:
+        return _VIDEO_CODEC_LABELS[key]
+    if key.startswith("msmpeg4"):
+        return "MPEG4"
+    return codec.strip().upper()
+
+
 def extract_year(title: str) -> str:
     """First 19xx/20xx year found in the original title, if any."""
     match = _YEAR_RE.search(title or "")

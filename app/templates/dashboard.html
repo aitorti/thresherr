@@ -265,7 +265,7 @@
     <div class="flex-1 min-w-0">
       <div class="font-semibold text-slate-100 truncate" data-field="file_name" title="{{ file.file_name }}">{{ file.file_name }}</div>
       <div class="text-xs text-slate-400 mt-0.5" data-field="overview_meta">
-        {{ file.year or '—' }} · {{ file.resolution or '—' }} · {{ file.video_codec or '—' }} ·
+        {{ file.year or '—' }} · {{ file.resolution or '—' }} · {{ video_codec_label(file.video_codec) or '—' }} ·
         {{ file.audio_codec or '—' }} ({% for lang in file.audio_languages_list %}{{ lang }}{% if not loop.last %}, {% endif %}{% endfor %}) ·
         {{ sub_codec_label(file.subtitle_codec) or '—' }} ({% for lang in file.subtitle_languages_list %}{{ lang }}{% if not loop.last %}, {% endif %}{% endfor %})
       </div>

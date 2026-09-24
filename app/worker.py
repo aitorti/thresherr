@@ -1583,10 +1583,12 @@ def _output_quality(video: dict, video_plan: dict) -> str | None:
 
 
 def _output_codec(video: dict, video_plan: dict) -> str | None:
-    """Codec name of the OUTPUT video stream."""
+    """Codec name of the OUTPUT video stream, in *arr vocabulary (x264/x265)."""
     if video_plan and video_plan.get("action") == "transcode":
-        return video_plan.get("target_codec_name") or video_plan.get("target_codec")
-    return video.get("codec")
+        return naming.short_video_codec(
+            video_plan.get("target_codec_name") or video_plan.get("target_codec")
+        )
+    return naming.short_video_codec(video.get("codec"))
 
 
 def build_output_name_from_job(

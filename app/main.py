@@ -78,6 +78,13 @@ def _sub_codec_label(value) -> str:
         parts.append(SUBTITLE_CODEC_LABELS.get(p.lower(), p.upper()))
     return ", ".join(parts)
 
+
+def _video_codec_label(value) -> str:
+    """ffprobe codec -> *arr style label for the UI (h264 -> x264)."""
+    if not value:
+        return ""
+    return naming.short_video_codec(value) or ""
+
 # 2b. Logging (*arr-style: rolling files + SQLite table, System -> Logs)
 setup_logging()
 ui_logger = get_logger("ui")
@@ -174,6 +181,7 @@ def render(request: Request, name: str, db: Session, **context) -> HTMLResponse:
     context["languages"] = i18n.LANGUAGES
     context["fmt_dt"] = _make_fmt_dt(db)
     context["sub_codec_label"] = _sub_codec_label
+    context["video_codec_label"] = _video_codec_label
     context["current_user"] = _current_user(db, request)
     context["auth_enabled"] = _get_setting(db, "auth_enabled", "0") == "1"
     return templates.TemplateResponse(request=request, name=name, context=context)
@@ -1725,7 +1733,7 @@ async def get_media_row(media_id: int, db: Session = Depends(get_db)):
         "file_name": media.file_name,
         "year": naming.extract_year(media.file_name),
 
-        "video_codec": media.video_codec,
+        "video_codec": naming.short_video_codec(media.video_codec),
         "resolution": media.resolution,
 
         "audio_codec": media.audio_codec,
@@ -3168,7 +3176,7 @@ async def naming_preview(template: str = ""):
         title="Matrix Revolutions",
         year="2003",
         quality="1080p",
-        video_codec="h264",
+        video_codec=naming.short_video_codec("h264"),
         audio_codecs="E-AC3",
         audio_languages="ES-EN",
         subtitle_languages="ES",
