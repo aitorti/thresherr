@@ -1546,7 +1546,7 @@ def _naming_context(job: models.MediaFile, job_plan: dict, inspection: dict) -> 
     audio_codecs: list[str] = []
     audio_langs: list[str] = []
     for s in kept_audio:
-        codec = s.get("target_codec") or s.get("codec")
+        codec = naming.short_audio_codec(s.get("target_codec") or s.get("codec"))
         if codec and codec not in audio_codecs:
             audio_codecs.append(codec)
         lang = naming.short_language(s.get("language"))

@@ -105,6 +105,44 @@ def short_video_codec(codec: str | None) -> str | None:
     return codec.strip().upper()
 
 
+# *arr audio codec vocabulary (Radarr/Sonarr MediaInfoFormatter). Same idea as
+# the video labels: ffprobe says "eac3", *arr says "EAC3". The DTS flavour
+# (DTS-HD MA, DTS:X) is decided by the stream profile, which the media summary
+# does not carry, so plain "dts" stays "DTS" instead of guessing.
+_AUDIO_CODEC_LABELS = {
+    "truehd": "TrueHD",
+    "flac": "FLAC",
+    "dts": "DTS",
+    "eac3": "EAC3",
+    "ac3": "AC3",
+    "aac": "AAC",
+    "aac_latm": "AAC",
+    "mp3": "MP3",
+    "mp2": "MP2",
+    "opus": "Opus",
+    "vorbis": "Vorbis",
+    "wmav1": "WMA",
+    "wmav2": "WMA",
+    "wmapro": "WMA",
+}
+
+
+def short_audio_codec(codec: str | None) -> str | None:
+    """ffprobe audio codec -> *arr style label: eac3 -> EAC3, ac3 -> AC3.
+
+    Uncompressed streams collapse to PCM and unknown codecs are uppercased
+    as-is, the same convention as short_language()/short_video_codec().
+    """
+    if not codec:
+        return None
+    key = codec.strip().lower()
+    if key in _AUDIO_CODEC_LABELS:
+        return _AUDIO_CODEC_LABELS[key]
+    if key.startswith("pcm_") or key.startswith("adpcm_"):
+        return "PCM"
+    return codec.strip().upper()
+
+
 def extract_year(title: str) -> str:
     """First 19xx/20xx year found in the original title, if any."""
     match = _YEAR_RE.search(title or "")

@@ -85,6 +85,19 @@ def _video_codec_label(value) -> str:
         return ""
     return naming.short_video_codec(value) or ""
 
+
+def _audio_codec_label(value) -> str:
+    """'eac3, ac3' -> 'EAC3, AC3' (the stored summary is a comma list)."""
+    if not value:
+        return ""
+    parts = []
+    for raw in str(value).split(","):
+        p = raw.strip()
+        if not p:
+            continue
+        parts.append(naming.short_audio_codec(p) or "")
+    return ", ".join(parts)
+
 # 2b. Logging (*arr-style: rolling files + SQLite table, System -> Logs)
 setup_logging()
 ui_logger = get_logger("ui")
@@ -182,6 +195,7 @@ def render(request: Request, name: str, db: Session, **context) -> HTMLResponse:
     context["fmt_dt"] = _make_fmt_dt(db)
     context["sub_codec_label"] = _sub_codec_label
     context["video_codec_label"] = _video_codec_label
+    context["audio_codec_label"] = _audio_codec_label
     context["current_user"] = _current_user(db, request)
     context["auth_enabled"] = _get_setting(db, "auth_enabled", "0") == "1"
     return templates.TemplateResponse(request=request, name=name, context=context)
@@ -1736,7 +1750,7 @@ async def get_media_row(media_id: int, db: Session = Depends(get_db)):
         "video_codec": naming.short_video_codec(media.video_codec),
         "resolution": media.resolution,
 
-        "audio_codec": media.audio_codec,
+        "audio_codec": _audio_codec_label(media.audio_codec),
         "audio_languages": media.audio_languages,
 
         "subtitle_codec": media.subtitle_codec,
