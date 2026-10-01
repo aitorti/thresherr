@@ -6,8 +6,9 @@ Settings -> Media Management -> Naming. Template tokens like Radarr:
     {Title} {Year} {Quality} {VideoCodec} {AudioCodec} {AudioLanguages}
     {SubtitleLanguages} {Container}
 
-- Empty tokens leave the template untouched in place; repeated separators
-  are collapsed (e.g. "[1080p h264 ES ]" -> "[1080p h264 ES]").
+- Empty tokens leave the template untouched in place, but the brackets they
+  leave behind are dropped; repeated separators are collapsed (e.g.
+  "[1080p h264 ES ]" -> "[1080p h264 ES]", "The Bear ()" -> "The Bear").
 - Names are sanitized for the filesystem.
 - Collisions get a numeric suffix " (1)" like Radarr/browsers.
 
@@ -216,15 +217,45 @@ def quality_from_dimensions(width: int | None, height: int | None) -> str | None
     return f"{h}p" if h else None
 
 
+# A token that renders empty leaves its brackets behind ("The Bear () ").
+# Only matching pairs go: "[)" is release noise, not an empty group.
+_EMPTY_GROUPS_RE = re.compile(r"\(\s*\)|\[\s*\]")
+
+# Two or more separators in a row, with or without spaces (" - - ", "--").
+_SEPARATOR_RUN_RE = re.compile(r"(\s*)([-_.])(?:\s*[-_.])+(\s*)")
+
+
+def _squeeze_separator_run(match) -> str:
+    """Keep one separator for a whole run, spaced only if the run had spaces."""
+    separator = match.group(2)
+    spaced = any(ch.isspace() for ch in match.group(0))
+    return f" {separator} " if spaced else separator
+
+
 def _collapse(text: str) -> str:
-    """Clean up separators left behind by empty tokens."""
-    text = re.sub(r"\s+([\]\)])", r"\1", text)
-    text = re.sub(r"([\[\(])\s+", r"\1", text)
-    text = re.sub(r"\s{2,}", " ", text)
-    text = re.sub(r"([ _.\-])\1+", r"\1", text)
-    # Collapse spacing around underscore/dot separators only; dashes keep
-    # their spacing so hyphenated titles stay "X-Men - First Class".
-    text = re.sub(r"\s*([_.])\s*", r"\1", text)
+    """Clean up separators left behind by empty tokens.
+
+    An empty token leaves its brackets behind ("The Bear () [1080p x264]"),
+    so empty groups are dropped and the separators they expose are squeezed.
+    It loops until the text stops changing, so nested cases resolve too
+    ("[()]" -> ""). Word-internal hyphens are never touched
+    ("X-Men - First Class" is left as is).
+    """
+    for _ in range(10):
+        before = text
+        # Empty bracket groups: "()" "( )" "[]" "[ ]" (not "[)").
+        text = _EMPTY_GROUPS_RE.sub("", text)
+        text = re.sub(r"\s+([\]\)])", r"\1", text)
+        text = re.sub(r"([\[\(])\s+", r"\1", text)
+        text = re.sub(r"\s{2,}", " ", text)
+        # A separator run with spaces between (" - - " -> " -").
+        text = _SEPARATOR_RUN_RE.sub(_squeeze_separator_run, text)
+        text = re.sub(r"([ _.\-])\1+", r"\1", text)
+        # Collapse spacing around underscore/dot separators only; dashes keep
+        # their spacing so hyphenated titles stay "X-Men - First Class".
+        text = re.sub(r"\s*([_.])\s*", r"\1", text)
+        if text == before:
+            break
     return text.strip(" _.-")
 
 
