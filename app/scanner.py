@@ -410,6 +410,64 @@ def clear_stale_scanning(db: Session) -> int:
     return moved
 
 
+def correct_resolution_names(db: Session, batch_size: int = 25) -> int:
+    """
+    Correct the resolution token of names that contradict the measurement.
+
+    *arr writes the name (and the quality label inside it); Thresherr only owns
+    the resolution, and only when the name does not match what the file really
+    is: the file was downscaled, or the name came in lying. The rest of the
+    name — title, source, codecs, language tags — is never touched, a name
+    without a numeric resolution token is left alone, and a target that already
+    exists is skipped instead of overwritten. Rows in a transient state are
+    left for the next scan.
+    """
+    renamed = 0
+    pending = 0
+    rows = (
+        db.query(models.MediaFile)
+        .filter(models.MediaFile.resolution.isnot(None))
+        .filter(models.MediaFile.status.in_(("pending", "completed", "failed")))
+        .all()
+    )
+    for media in rows:
+        new_name = naming.retarget_resolution(
+            os.path.basename(media.full_path), media.resolution
+        )
+        if not new_name:
+            continue
+        target = os.path.join(os.path.dirname(media.full_path), new_name)
+        if os.path.exists(target):
+            logger.warning(
+                "Name correction skipped, target already exists: %s (id=%s)",
+                target, media.id,
+            )
+            continue
+        try:
+            os.rename(media.full_path, target)
+        except OSError as exc:
+            logger.warning(
+                "Name correction failed for %s: %s", media.full_path, exc
+            )
+            continue
+        logger.info(
+            "Resolution corrected in name: id=%s %s -> %s",
+            media.id, media.file_name, new_name,
+        )
+        media.full_path = target
+        media.file_name = new_name
+        renamed += 1
+        pending += 1
+        if pending >= batch_size:
+            db.commit()
+            pending = 0
+    if pending:
+        db.commit()
+    if renamed:
+        logger.info("%s name(s) corrected to the measured resolution", renamed)
+    return renamed
+
+
 def scan_libraries(db: Session, batch_size: int = 250,
                    progress=None, workers: int | None = None) -> tuple[int, int]:
     """
@@ -423,7 +481,7 @@ def scan_libraries(db: Session, batch_size: int = 250,
       re-process a replaced file stays a human decision.
 
     Returns a dict of counters: new, replaced, reread, backfilled, removed,
-    unreadable, unreadable_new.
+    renamed, unreadable, unreadable_new.
 
     - replaced counts files that really CHANGED on disk; reread counts cards
       re-read only because an older extractor/classifier produced them (see
@@ -723,12 +781,15 @@ def scan_libraries(db: Session, batch_size: int = 250,
 
         db.commit()
 
+    renamed_count = correct_resolution_names(db)
+
     return {
         "new": new_files_count,
         "replaced": refreshed_files_count,
         "reread": reread_files_count,
         "backfilled": backfilled_count,
         "removed": removed_count,
+        "renamed": renamed_count,
         "unreadable": unreadable_count,
         "unreadable_new": new_unreadable_count,
     }

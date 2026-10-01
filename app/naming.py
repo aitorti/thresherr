@@ -1,33 +1,21 @@
 """
-Thresherr file naming — *arr style.
+Thresherr file naming: *arr owns the name, Thresherr only corrects the resolution.
 
-Settings -> Media Management -> Naming. Template tokens like Radarr:
+Radarr/Sonarr name the files, and their labels carry the source and the
+resolution ("WEBDL-1080p", "Bluray-720p"). Thresherr never invents a name and
+never reformats one: it takes the name it finds and, when the resolution it
+MEASURES for the file disagrees with the one the name claims, rewrites that
+token alone (WEBDL-1080p -> WEBDL-720p). A name with no numeric resolution
+token (SDTV, DVD, a bare title) is left untouched: there is nothing to compare.
 
-    {Title} {Year} {Quality} {VideoCodec} {AudioCodec} {AudioLanguages}
-    {SubtitleLanguages} {Container}
-
-- Empty tokens leave the template untouched in place, but the brackets they
-  leave behind are dropped; repeated separators are collapsed (e.g.
-  "[1080p h264 ES ]" -> "[1080p h264 ES]", "The Bear ()" -> "The Bear").
-- Names are sanitized for the filesystem.
-- Collisions get a numeric suffix " (1)" like Radarr/browsers.
+The codec/language helpers below are for the UI only; the transcoder always
+works with the raw ffprobe values, never with these labels.
 
 Pure module: no database, no worker imports — easy to unit test.
 """
 
 import os
 import re
-
-KNOWN_TOKENS = {
-    "Title",
-    "Year",
-    "Quality",
-    "VideoCodec",
-    "AudioCodec",
-    "AudioLanguages",
-    "SubtitleLanguages",
-    "Container",
-}
 
 # ISO 639-2 -> ISO 639-1 for compact, Radarr-like names (ES-EN instead of SPA-ENG)
 _LANG_SHORT = {
@@ -41,9 +29,6 @@ _LANG_SHORT = {
 }
 
 _YEAR_RE = re.compile(r"(?<!\d)(19|20)\d{2}(?!\d)")
-_INVALID_FS_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
-_MAX_NAME_LENGTH = 180
-
 # Release-name noise removed from titles (source, resolution, codecs...)
 _RELEASE_NOISE_RE = re.compile(
     r"(?i)\b(?:"
@@ -232,84 +217,39 @@ def _squeeze_separator_run(match) -> str:
     return f" {separator} " if spaced else separator
 
 
-def _collapse(text: str) -> str:
-    """Clean up separators left behind by empty tokens.
+# The quality labels *arr writes in the file name carry the resolution as a
+# numeric token ("WEBDL-1080p", "Bluray-720p", "[720p x264 ES-EN]"). Only that
+# token is Thresherr's to touch.
+_RESOLUTION_TOKEN_RE = re.compile(r"(?<![0-9A-Za-z])([0-9]{3,4})p(?![0-9A-Za-z])")
 
-    An empty token leaves its brackets behind ("The Bear () [1080p x264]"),
-    so empty groups are dropped and the separators they expose are squeezed.
-    It loops until the text stops changing, so nested cases resolve too
-    ("[()]" -> ""). Word-internal hyphens are never touched
-    ("X-Men - First Class" is left as is).
+
+def resolution_in_name(file_name: str) -> str | None:
+    """The resolution token the name claims ("720p"), or None when it has none."""
+    stem = os.path.splitext(os.path.basename(file_name or ""))[0]
+    match = _RESOLUTION_TOKEN_RE.search(stem)
+    return f"{match.group(1)}p" if match else None
+
+
+def retarget_resolution(file_name: str, resolution: str | None) -> str | None:
     """
-    for _ in range(10):
-        before = text
-        # Empty bracket groups: "()" "( )" "[]" "[ ]" (not "[)").
-        text = _EMPTY_GROUPS_RE.sub("", text)
-        text = re.sub(r"\s+([\]\)])", r"\1", text)
-        text = re.sub(r"([\[\(])\s+", r"\1", text)
-        text = re.sub(r"\s{2,}", " ", text)
-        # A separator run with spaces between (" - - " -> " -").
-        text = _SEPARATOR_RUN_RE.sub(_squeeze_separator_run, text)
-        text = re.sub(r"([ _.\-])\1+", r"\1", text)
-        # Collapse spacing around underscore/dot separators only; dashes keep
-        # their spacing so hyphenated titles stay "X-Men - First Class".
-        text = re.sub(r"\s*([_.])\s*", r"\1", text)
-        if text == before:
-            break
-    return text.strip(" _.-")
+    The same name with its resolution token corrected to the measured one.
 
-
-def sanitize_name(name: str) -> str:
-    """Strip filesystem-invalid characters and trim for safety."""
-    name = _INVALID_FS_CHARS.sub("_", name)
-    name = name.strip().rstrip(".")
-    if not name:
-        return ""
-    return name[:_MAX_NAME_LENGTH].rstrip(" _.-")
-
-
-def build_output_name(
-    *,
-    template: str,
-    title: str,
-    year: str = "",
-    quality: str = "",
-    video_codec: str = "",
-    audio_codecs: str = "",
-    audio_languages: str = "",
-    subtitle_languages: str = "",
-    container: str = "mkv",
-) -> str | None:
+    Returns None when there is nothing to do: the file name carries no
+    resolution token (nothing to compare, nothing to correct), the measured
+    resolution is unknown, or the name already states it. Everything else in
+    the name — title, source, codecs, language tags, *arr's own layout — is
+    left exactly as it was.
     """
-    Render the naming template into a full file name (with extension).
-
-    Returns None when the template is empty or produces an empty name
-    (callers then keep the original file name).
-    """
-    if not template or not template.strip():
+    if not resolution:
         return None
-
-    values = {
-        "Title": title,
-        "Year": year,
-        "Quality": quality,
-        "VideoCodec": video_codec,
-        "AudioCodec": audio_codecs,
-        "AudioLanguages": audio_languages,
-        "SubtitleLanguages": subtitle_languages,
-        "Container": container,
-    }
-
-    out = template
-    for token, value in values.items():
-        out = out.replace("{" + token + "}", value or "")
-
-    out = sanitize_name(_collapse(out))
-    if not out:
+    stem, ext = os.path.splitext(os.path.basename(file_name or ""))
+    match = _RESOLUTION_TOKEN_RE.search(stem)
+    if match is None:
         return None
-
-    ext = (container or "mkv").lstrip(".")
-    return f"{out}.{ext}"
+    claimed = f"{match.group(1)}p"
+    if claimed.lower() == resolution.lower():
+        return None
+    return f"{stem[:match.start()]}{resolution}{stem[match.end():]}{ext}"
 
 
 def unique_dest_path(directory: str, file_name: str) -> str:

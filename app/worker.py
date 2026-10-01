@@ -1496,83 +1496,8 @@ def safe_replace_cross_fs(
         raise
 
 # -------------------------------------------------
-# Naming (*arr style, Settings -> Media Management)
+# Naming: *arr owns the name, Thresherr corrects the resolution
 # -------------------------------------------------
-
-# Default naming template (*arr standard). Used when the setting is unset.
-DEFAULT_NAMING_TEMPLATE = "{Title} ({Year}) [{Quality} {VideoCodec} {AudioLanguages}]"
-
-
-def _naming_config(db) -> tuple[bool, str]:
-    """(enabled, template) from the settings table."""
-    enabled_row = (
-        db.query(models.Setting)
-        .filter(models.Setting.key == "naming_enabled")
-        .first()
-    )
-    template_row = (
-        db.query(models.Setting)
-        .filter(models.Setting.key == "naming_template")
-        .first()
-    )
-    enabled = bool(enabled_row and enabled_row.value == "1")
-    template = (
-        template_row.value
-        if template_row and template_row.value
-        else DEFAULT_NAMING_TEMPLATE
-    )
-    return enabled, template
-
-
-def _naming_context(job: models.MediaFile, job_plan: dict, inspection: dict) -> dict:
-    """Build the token values for naming from a job's plan and inspection."""
-    # Clean title: release noise (year/quality/source/codecs) is removed so
-    # the {Title}/{Year} tokens never duplicate info from the original name.
-    raw_title = os.path.splitext(os.path.basename(job.full_path))[0]
-    title = naming.clean_title(job.full_path)
-    year = naming.extract_year(raw_title)
-
-    kept_audio = [
-        s
-        for s in job_plan.get("audio", {}).get("streams", [])
-        if s.get("action") in ("copy", "transcode")
-    ]
-    kept_subs = [
-        s
-        for s in job_plan.get("subtitles", {}).get("streams", [])
-        if s.get("action") in ("copy", "transcode")
-    ]
-
-    audio_codecs: list[str] = []
-    audio_langs: list[str] = []
-    for s in kept_audio:
-        codec = naming.short_audio_codec(s.get("target_codec") or s.get("codec"))
-        if codec and codec not in audio_codecs:
-            audio_codecs.append(codec)
-        lang = naming.short_language(s.get("language"))
-        if lang and lang not in audio_langs:
-            audio_langs.append(lang)
-
-    sub_langs: list[str] = []
-    for s in kept_subs:
-        lang = naming.short_language(s.get("language"))
-        if lang and lang not in sub_langs:
-            sub_langs.append(lang)
-
-    video = inspection.get("video", {}) or {}
-    height = video.get("height")
-    video_plan = job_plan.get("video", {}) or {}
-
-    return {
-        "title": title,
-        "year": year,
-        "quality": _output_quality(video, video_plan) or "",
-        "video_codec": _output_codec(video, video_plan) or "",
-        "audio_codecs": "+".join(audio_codecs),
-        "audio_languages": "-".join(audio_langs),
-        "subtitle_languages": "-".join(sub_langs),
-        "container": job_plan.get("container") or "mkv",
-    }
 
 
 def _output_quality(video: dict, video_plan: dict) -> str | None:
@@ -1580,23 +1505,6 @@ def _output_quality(video: dict, video_plan: dict) -> str | None:
     if video_plan and video_plan.get("action") == "transcode" and video_plan.get("scale_height"):
         return f"{int(video_plan['scale_height'])}p"
     return naming.quality_from_dimensions(video.get("width"), video.get("height"))
-
-
-def _output_codec(video: dict, video_plan: dict) -> str | None:
-    """Codec name of the OUTPUT video stream, in *arr vocabulary (x264/x265)."""
-    if video_plan and video_plan.get("action") == "transcode":
-        return naming.short_video_codec(
-            video_plan.get("target_codec_name") or video_plan.get("target_codec")
-        )
-    return naming.short_video_codec(video.get("codec"))
-
-
-def build_output_name_from_job(
-    job: models.MediaFile, job_plan: dict, inspection: dict, template: str
-) -> str | None:
-    """Full output file name for a job, or None to keep the original name."""
-    ctx = _naming_context(job, job_plan, inspection)
-    return naming.build_output_name(template=template, **ctx)
 
 
 # -------------------------------------------------
@@ -1772,20 +1680,24 @@ def run_worker():
                 )
                 directory = os.path.dirname(job.full_path)
 
-                # Naming (Settings -> Media Management): rename on the fly
+                # Naming: *arr owns the name. Thresherr only corrects the
+                # resolution token when the file it just produced measures a
+                # different tier (WEBDL-1080p -> WEBDL-720p).
                 final_path = None
-                naming_enabled, naming_template = _naming_config(db)
-                if naming_enabled:
-                    new_name = build_output_name_from_job(
-                        job, job_plan, inspection, naming_template
+                measured = _output_quality(
+                    inspection.get("video", {}) or {},
+                    job_plan.get("video", {}) or {},
+                )
+                new_name = naming.retarget_resolution(
+                    os.path.basename(job.full_path), measured
+                )
+                if new_name:
+                    final_path = naming.unique_dest_path(directory, new_name)
+                    logger.info(
+                        "Resolution corrected in name: %s -> %s",
+                        os.path.basename(job.full_path),
+                        os.path.basename(final_path),
                     )
-                    if new_name and new_name != os.path.basename(job.full_path):
-                        final_path = naming.unique_dest_path(directory, new_name)
-                        logger.info(
-                            "Renaming output: %s -> %s",
-                            os.path.basename(job.full_path),
-                            os.path.basename(final_path),
-                        )
 
                 if final_path is None:
                     # Keep the original stem and switch to the container ext
