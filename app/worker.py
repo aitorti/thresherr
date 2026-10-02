@@ -1496,7 +1496,7 @@ def safe_replace_cross_fs(
         raise
 
 # -------------------------------------------------
-# Naming: *arr owns the name, Thresherr corrects the resolution
+# Naming: *arr owns the name, Thresherr corrects resolution + languages
 # -------------------------------------------------
 
 
@@ -1505,6 +1505,18 @@ def _output_quality(video: dict, video_plan: dict) -> str | None:
     if video_plan and video_plan.get("action") == "transcode" and video_plan.get("scale_height"):
         return f"{int(video_plan['scale_height'])}p"
     return naming.quality_from_dimensions(video.get("width"), video.get("height"))
+
+
+def _output_languages(job_plan: dict) -> list[str]:
+    """Languages of the audio tracks the OUTPUT keeps, in stream order."""
+    out: list[str] = []
+    for stream in (job_plan.get("audio", {}) or {}).get("streams", []) or []:
+        if stream.get("action") not in ("copy", "transcode"):
+            continue
+        code = naming.short_language(stream.get("language"))
+        if code and code not in out:
+            out.append(code)
+    return out
 
 
 # -------------------------------------------------
@@ -1688,14 +1700,16 @@ def run_worker():
                     inspection.get("video", {}) or {},
                     job_plan.get("video", {}) or {},
                 )
-                new_name = naming.retarget_resolution(
-                    os.path.basename(job.full_path), measured
-                )
-                if new_name:
+                base_name = os.path.basename(job.full_path)
+                new_name = naming.retarget_resolution(base_name, measured)
+                new_name = naming.retarget_languages(
+                    new_name or base_name, _output_languages(job_plan)
+                ) or new_name
+                if new_name and new_name != base_name:
                     final_path = naming.unique_dest_path(directory, new_name)
                     logger.info(
-                        "Resolution corrected in name: %s -> %s",
-                        os.path.basename(job.full_path),
+                        "Name corrected to what the file is: %s -> %s",
+                        base_name,
                         os.path.basename(final_path),
                     )
 

@@ -215,9 +215,7 @@ def run_scan(db, progress=None) -> dict:
         if counters["unreadable"]:
             result += f" | {counters['unreadable']} unreadable file(s)"
         if counters.get("renamed"):
-            result += (
-                f" | {counters['renamed']} name(s) corrected (resolution)"
-            )
+            result += f" | {counters['renamed']} name(s) corrected"
         if resolved:
             result += f" | {resolved} language(s) resolved"
         if cascade["und_remaining"]:

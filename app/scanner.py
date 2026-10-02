@@ -410,31 +410,42 @@ def clear_stale_scanning(db: Session) -> int:
     return moved
 
 
-def correct_resolution_names(db: Session, batch_size: int = 25) -> int:
-    """
-    Correct the resolution token of names that contradict the measurement.
+def _measured_languages(media) -> list[str]:
+    """Short codes of the file's audio languages, in stored order."""
+    out: list[str] = []
+    for part in (media.audio_languages or "").replace(",", " ").split():
+        code = naming.short_language(part)
+        if code and code not in out:
+            out.append(code)
+    return out
 
-    *arr writes the name (and the quality label inside it); Thresherr only owns
-    the resolution, and only when the name does not match what the file really
-    is: the file was downscaled, or the name came in lying. The rest of the
-    name — title, source, codecs, language tags — is never touched, a name
-    without a numeric resolution token is left alone, and a target that already
-    exists is skipped instead of overwritten. Rows in a transient state are
-    left for the next scan.
+
+def correct_names(db: Session, batch_size: int = 25) -> int:
+    """
+    Correct the name of every file that contradicts what the file really is.
+
+    *arr writes the name; Thresherr owns two things inside it, and only when
+    they do not match the measurement: the resolution token (the file was
+    downscaled, or the name came in lying) and the language token (a track was
+    removed, or the name lies about it). The rest of the name — title, source,
+    codecs — is never touched, a name without those tokens is left alone, and
+    a target that already exists is skipped instead of overwritten. Rows in a
+    transient state are left for the next scan.
     """
     renamed = 0
     pending = 0
     rows = (
         db.query(models.MediaFile)
-        .filter(models.MediaFile.resolution.isnot(None))
         .filter(models.MediaFile.status.in_(("pending", "completed", "failed")))
         .all()
     )
     for media in rows:
-        new_name = naming.retarget_resolution(
-            os.path.basename(media.full_path), media.resolution
-        )
-        if not new_name:
+        base = os.path.basename(media.full_path)
+        new_name = naming.retarget_resolution(base, media.resolution)
+        new_name = naming.retarget_languages(
+            new_name or base, _measured_languages(media)
+        ) or new_name
+        if not new_name or new_name == base:
             continue
         target = os.path.join(os.path.dirname(media.full_path), new_name)
         if os.path.exists(target):
@@ -451,7 +462,7 @@ def correct_resolution_names(db: Session, batch_size: int = 25) -> int:
             )
             continue
         logger.info(
-            "Resolution corrected in name: id=%s %s -> %s",
+            "Name corrected to what the file is: id=%s %s -> %s",
             media.id, media.file_name, new_name,
         )
         media.full_path = target
@@ -464,7 +475,7 @@ def correct_resolution_names(db: Session, batch_size: int = 25) -> int:
     if pending:
         db.commit()
     if renamed:
-        logger.info("%s name(s) corrected to the measured resolution", renamed)
+        logger.info("%s name(s) corrected to what the file is", renamed)
     return renamed
 
 
@@ -781,7 +792,7 @@ def scan_libraries(db: Session, batch_size: int = 250,
 
         db.commit()
 
-    renamed_count = correct_resolution_names(db)
+    renamed_count = correct_names(db)
 
     return {
         "new": new_files_count,

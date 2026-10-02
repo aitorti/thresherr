@@ -252,6 +252,56 @@ def retarget_resolution(file_name: str, resolution: str | None) -> str | None:
     return f"{stem[:match.start()]}{resolution}{stem[match.end():]}{ext}"
 
 
+# 2-letter codes we recognise as languages, taken from the same table that
+# feeds short_language(). A run of them joined by "-" or "+" is a language
+# token ("ES+EN"); anything else is not ours to touch.
+_LANG_CODES = frozenset(code.upper() for code in set(_LANG_SHORT.values()))
+_LANGUAGE_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9])([A-Z]{2}(?:[-+][A-Z]{2})*)(?![A-Za-z0-9])")
+
+
+def _language_run(stem: str):
+    """The single unambiguous language token in a name, with its span."""
+    found = []
+    for match in _LANGUAGE_TOKEN_RE.finditer(stem):
+        parts = re.split(r"[-+]", match.group(1))
+        if all(part in _LANG_CODES for part in parts):
+            found.append(match)
+    if len(found) != 1:
+        return None
+    match = found[0]
+    return match.group(1), match.start(1), match.end(1)
+
+
+def retarget_languages(file_name: str, languages) -> str | None:
+    """
+    The same name with its language token corrected to the measured languages.
+
+    The token is a run of 2-letter codes ("ES-EN", "ES+EN"); the corrected one
+    always uses *arr's separator ("+"). Guard: at least one code in the name
+    must be a language the file really has, otherwise the run is not a language
+    token but part of the title ("The IT Crowd") and nothing is touched.
+    Surviving codes keep the order they had; genuinely new ones are appended in
+    the measured order.
+    """
+    if not languages:
+        return None
+    stem, ext = os.path.splitext(os.path.basename(file_name or ""))
+    found = _language_run(stem)
+    if not found:
+        return None
+    token, start, end = found
+    declared = re.split(r"[-+]", token)
+    measured = [code.upper() for code in languages if code]
+    if not any(code in measured for code in declared):
+        return None
+    corrected = [code for code in declared if code in measured]
+    corrected += [code for code in measured if code not in corrected]
+    new_token = "+".join(corrected)
+    if new_token == token:
+        return None
+    return f"{stem[:start]}{new_token}{stem[end:]}{ext}"
+
+
 def unique_dest_path(directory: str, file_name: str) -> str:
     """
     Return directory/file_name, appending " (1)", " (2)", ... when the
