@@ -122,6 +122,18 @@ def _ensure_schema_columns() -> None:
                 )
                 con.commit()
                 print("[database] added column media_files.unreadable_at")
+            if cols and "disk_dev" not in cols:
+                con.execute(
+                    "ALTER TABLE media_files ADD COLUMN disk_dev INTEGER"
+                )
+                con.commit()
+                print("[database] added column media_files.disk_dev")
+            if cols and "disk_ino" not in cols:
+                con.execute(
+                    "ALTER TABLE media_files ADD COLUMN disk_ino INTEGER"
+                )
+                con.commit()
+                print("[database] added column media_files.disk_ino")
         finally:
             con.close()
     except Exception as exc:

@@ -378,17 +378,17 @@ def _probe_one(full_path: str):
     """
     ffprobe a single file (runs inside the scan thread pool).
 
-    Returns (full_path, meta, size, mtime) on success, or
-    (full_path, None, None, None) when the file is unreadable. Never raises:
-    a single broken file must not abort the whole scan.
+    Returns (full_path, meta, size, mtime, dev, ino) on success, or
+    (full_path, None, None, None, None, None) when the file is unreadable.
+    Never raises: a single broken file must not abort the whole scan.
     """
     try:
         meta = get_video_metadata(full_path)
         st = os.stat(full_path)
-        return full_path, meta, st.st_size, st.st_mtime
+        return full_path, meta, st.st_size, st.st_mtime, st.st_dev, st.st_ino
     except OSError as exc:
         logger.warning("Skipping unreadable file %s: %s", full_path, exc)
-        return full_path, None, None, None
+        return full_path, None, None, None, None, None
 
 
 def clear_stale_scanning(db: Session) -> int:
@@ -544,6 +544,7 @@ def scan_libraries(db: Session, batch_size: int = 250,
             row.full_path: (
                 row.id, row.size_original, row.size_final, row.status,
                 row.observed_mtime, row.summary_version,
+                row.disk_dev, row.disk_ino,
             )
             for row in db.query(
                 models.MediaFile.id,
@@ -553,6 +554,8 @@ def scan_libraries(db: Session, batch_size: int = 250,
                 models.MediaFile.status,
                 models.MediaFile.observed_mtime,
                 models.MediaFile.summary_version,
+                models.MediaFile.disk_dev,
+                models.MediaFile.disk_ino,
             )
             .filter(models.MediaFile.library_id == library.id)
             .all()
@@ -563,7 +566,7 @@ def scan_libraries(db: Session, batch_size: int = 250,
         # from the recorded size_original (replaced in place) are probed, so
         # the UI still gets a real total upfront for the progress bar.
         to_probe = []  # list of (full_path, row_id | None, file_changed)
-        to_backfill = []  # legacy rows (observed_mtime NULL): (row_id, mtime)
+        to_backfill = []  # legacy rows (no mtime / no identity): (row_id, mtime, dev, ino)
         seen = set()  # every video file found on disk in this library
         walk_errors = []  # os.walk failures: the inventory cannot be trusted
 
@@ -579,7 +582,7 @@ def scan_libraries(db: Session, batch_size: int = 250,
                 if known is None:
                     to_probe.append((full_path, None, False))
                     continue
-                row_id, old_size, final_size, status, obs_mtime, card_version = known
+                row_id, old_size, final_size, status, obs_mtime, card_version, known_dev, known_ino = known
                 try:
                     st = os.stat(full_path)
                 except OSError as exc:
@@ -616,10 +619,12 @@ def scan_libraries(db: Session, batch_size: int = 250,
                     to_probe.append(
                         (full_path, row_id, size_changed or mtime_changed)
                     )
-                elif obs_mtime is None:
-                    # Legacy row: record the reference mtime without touching
-                    # the card, so the next scan can use mtime detection.
-                    to_backfill.append((row_id, disk_mtime))
+                elif obs_mtime is None or known_ino is None:
+                    # Legacy row: record the reference mtime and/or the file
+                    # identity without touching the card.
+                    to_backfill.append(
+                        (row_id, disk_mtime, st.st_dev, st.st_ino)
+                    )
 
         done = 0
         pending_writes = 0
@@ -628,11 +633,15 @@ def scan_libraries(db: Session, batch_size: int = 250,
         # without touching the card or the status. Runs EVEN when the library
         # has nothing to probe, so mtime coverage is backfilled on the first
         # scan after the column was introduced.
-        for row_id, disk_mtime in to_backfill:
+        for row_id, disk_mtime, disk_dev, disk_ino in to_backfill:
             media = db.get(models.MediaFile, row_id)
-            if media is None or media.observed_mtime is not None:
+            if media is None:
                 continue
-            media.observed_mtime = disk_mtime
+            if media.observed_mtime is None:
+                media.observed_mtime = disk_mtime
+            if media.disk_ino is None:
+                media.disk_dev = disk_dev
+                media.disk_ino = disk_ino
             backfilled_count += 1
             pending_writes += 1
             if pending_writes >= batch_size:
@@ -646,6 +655,49 @@ def scan_libraries(db: Session, batch_size: int = 250,
         # whatever the reason and whatever the row status. Guards: a scan that
         # cannot be trusted never deletes anything.
         missing = [fp for fp in existing if fp not in seen]
+
+        # A file renamed by another tool (*arr) is NOT a missing file: the same
+        # inode shows up at a new path. Recognise it and re-link the row (path
+        # updated, card/state/savings kept) instead of deleting it and adding a
+        # brand new one. It never guesses: no identity, or an inode matching
+        # more than one path (hardlinks, duplicates), falls through to the
+        # normal path.
+        if missing and not walk_errors:
+            by_inode = {}
+            for candidate in (fp for fp in seen if fp not in existing):
+                try:
+                    cst = os.stat(candidate)
+                except OSError:
+                    continue
+                by_inode.setdefault((cst.st_dev, cst.st_ino), []).append(candidate)
+            relinked_paths = set()
+            for missing_path in list(missing):
+                _rid, _so, _sf, _stt, _obs, _ver, row_dev, row_ino = existing[missing_path]
+                if row_dev is None or row_ino is None:
+                    continue
+                candidates = by_inode.get((row_dev, row_ino)) or []
+                if len(candidates) != 1:
+                    continue
+                new_path = candidates[0]
+                media = db.get(models.MediaFile, _rid)
+                if media is None:
+                    continue
+                logger.info(
+                    "File renamed outside Thresherr, re-linked by identity: "
+                    "id=%s %s -> %s",
+                    media.id, missing_path, new_path,
+                )
+                media.full_path = new_path
+                media.file_name = os.path.basename(new_path)
+                missing.remove(missing_path)
+                relinked_paths.add(new_path)
+                del by_inode[(row_dev, row_ino)]
+            if relinked_paths:
+                db.commit()
+                # Those paths are no longer "new files".
+                to_probe = [
+                    entry for entry in to_probe if entry[0] not in relinked_paths
+                ]
         if missing and walk_errors:
             logger.warning(
                 "Library %s: %s entrie(s) not found on disk, but the walk "
@@ -703,7 +755,7 @@ def scan_libraries(db: Session, batch_size: int = 250,
                 done += 1
                 full_path, row_id, file_changed = futures[future]
                 try:
-                    _, meta, size, mtime = future.result()
+                    _, meta, size, mtime, disk_dev, disk_ino = future.result()
                 except Exception as exc:
                     # Defensive: a probe must not abort the whole scan.
                     logger.warning("Scan probe crashed: %s", exc)
@@ -742,6 +794,8 @@ def scan_libraries(db: Session, batch_size: int = 250,
                     apply_fresh_metadata(
                         media, meta, size, mtime, replace_languages=file_changed
                     )
+                    media.disk_dev = disk_dev
+                    media.disk_ino = disk_ino
                     # Only a file that really changed on disk deserves the
                     # badge: a version-driven re-read must not flag anything.
                     if file_changed:
@@ -769,6 +823,8 @@ def scan_libraries(db: Session, batch_size: int = 250,
                         status="pending",
                         size_original=size,
                         observed_mtime=mtime,
+                        disk_dev=disk_dev,
+                        disk_ino=disk_ino,
                         summary_version=SUMMARY_VERSION if usable else None,
                         unreadable_at=None if usable else _utcnow_naive(),
                         **meta,

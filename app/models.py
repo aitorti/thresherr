@@ -82,6 +82,12 @@ class MediaFile(Base):
     file_name = Column(String, nullable=False)
     full_path = Column(String, unique=True, nullable=False)
 
+    # Identity of the file on disk: it survives a rename, so a file renamed by
+    # another tool (*arr) is recognised instead of looking like "deleted file +
+    # brand new file". Both values come straight from os.stat().
+    disk_dev = Column(BigInteger, nullable=True)
+    disk_ino = Column(BigInteger, nullable=True)
+
     library_id = Column(Integer, ForeignKey("libraries.id"), nullable=False)
     library = relationship("Library", back_populates="media_files")
 
