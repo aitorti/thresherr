@@ -420,7 +420,7 @@ def _measured_languages(media) -> list[str]:
     return out
 
 
-def correct_names(db: Session, batch_size: int = 25) -> int:
+def correct_names(db: Session, batch_size: int = 1) -> int:
     """
     Correct the name of every file that contradicts what the file really is.
 
@@ -431,6 +431,9 @@ def correct_names(db: Session, batch_size: int = 25) -> int:
     codecs — is never touched, a name without those tokens is left alone, and
     a target that already exists is skipped instead of overwritten. Rows in a
     transient state are left for the next scan.
+
+    Each rename is persisted immediately (batch_size 1): if the process dies
+    between the two, the window where disk and DB disagree is a single file.
     """
     renamed = 0
     pending = 0
