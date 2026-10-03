@@ -421,5 +421,8 @@
   "integrations.col_current": "*arr dice",
   "integrations.col_target": "Deberia decir",
   "integrations.col_cutoff": "Corte",
-  "integrations.never_deletes": "nunca borra nada"
+  "integrations.never_deletes": "nunca borra nada",
+  "integrations.compared": "bibliotecas comparadas",
+  "integrations.skipped_libs": "Bibliotecas sin instancia asignada",
+  "integrations.skipped_hint": "asignales una instancia arriba para que entren en la sincronizacion"
 }

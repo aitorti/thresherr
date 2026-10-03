@@ -183,6 +183,8 @@ def build_plan(db) -> dict:
     items = []
     errors = []
     unmapped = 0
+    compared = []
+    skipped_libraries = []
     clients = {}
     for connection_id, kind, url, key in instances(db):
         clients[connection_id] = (kind, ArrClient(url, key))
@@ -190,7 +192,9 @@ def build_plan(db) -> dict:
     for library in db.query(models.Library).all():
         pairing = clients.get(library.arr_instance_id)
         if not pairing:
+            skipped_libraries.append(library.name)
             continue
+        compared.append(library.name)
         kind, client = pairing
         try:
             ladder = client.qualities()
@@ -234,7 +238,8 @@ def build_plan(db) -> dict:
                 "cutoff": cutoff_name,
             }
             items.append(item)
-    return {"items": items, "unmapped": unmapped, "errors": errors}
+    return {"items": items, "unmapped": unmapped, "errors": errors,
+            "compared": compared, "skipped": skipped_libraries}
 
 
 def apply_plan(db, plan: dict) -> dict:
@@ -274,6 +279,8 @@ def sync(db, dry_run: bool = False) -> dict:
         "planned": len(plan["items"]),
         "not_expressible": sum(1 for i in plan["items"] if not i["expressible"]),
         "unmapped": plan["unmapped"],
+        "compared": plan.get("compared") or [],
+        "skipped": plan.get("skipped") or [],
         "errors": plan["errors"],
         "applied": 0,
         "failed": 0,

@@ -96,10 +96,16 @@
       {{ t('integrations.planned') }}: {{ plan['items'] | length }}
     </h2>
     <p class="text-xs text-slate-500 mb-3">
-      {{ t('integrations.not_expressible') }}: {{ plan['items'] | selectattr('expressible', 'equalto', false) | list | length }}
+      {{ t('integrations.compared') }}: {{ plan.compared | length }}
+      · {{ t('integrations.not_expressible') }}: {{ plan['items'] | selectattr('expressible', 'equalto', false) | list | length }}
       · {{ t('integrations.unmapped') }}: {{ plan.unmapped }}
       · {{ t('integrations.never_deletes') }}
     </p>
+    {% if plan.skipped %}
+    <p class="text-xs text-amber-400 mb-2">
+      {{ t('integrations.skipped_libs') }}: {{ plan.skipped | join(', ') }} — {{ t('integrations.skipped_hint') }}
+    </p>
+    {% endif %}
     {% if plan.errors %}
       {% for err in plan.errors %}
       <div class="text-xs text-red-400 font-mono mb-1">{{ err }}</div>
@@ -139,6 +145,7 @@
     <h2 class="text-sm font-bold text-slate-200 mb-2">{{ t('integrations.applied') }}</h2>
     <p class="text-slate-300 font-mono">
       {{ t('integrations.applied') }}: {{ result.applied }}
+      · {{ t('integrations.compared') }}: {{ result.compared | length }}
       · {{ t('integrations.failed') }}: {{ result.failed }}
       · {{ t('integrations.not_expressible') }}: {{ result.not_expressible }}
       · {{ t('integrations.unmapped') }}: {{ result.unmapped }}
