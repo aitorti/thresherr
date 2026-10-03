@@ -3180,8 +3180,19 @@ async def run_settings_integrations(request: Request, db: Session = Depends(get_
 
 
 # -------------------------------------------------
-# Settings: MEDIA MANAGEMENT (recycle bin)
+# Settings: MEDIA MANAGEMENT (naming + recycle bin)
 # -------------------------------------------------
+
+# Default naming template, used by the preview and by template-mode libraries.
+DEFAULT_NAMING_TEMPLATE = "{Title} ({Year}) [{Quality} {VideoCodec} {AudioLanguages}]"
+
+
+def _naming_library_rows(db) -> list:
+    """Each library with the naming model it uses, for the settings screen."""
+    return [
+        {"name": library.name, "mode": naming.library_naming_mode(library)}
+        for library in db.query(models.Library).order_by(models.Library.name).all()
+    ]
 
 
 @app.get("/settings/media-management", response_class=HTMLResponse)
@@ -3195,6 +3206,9 @@ async def get_settings_media_management(
         name="settings_media_management.html",
         db=db,
         **stats,
+        naming_enabled=_get_setting(db, "naming_enabled", "0"),
+        naming_template=_get_setting(db, "naming_template", DEFAULT_NAMING_TEMPLATE),
+        naming_libraries=_naming_library_rows(db),
         recycle_enabled=_get_setting(db, "recycle_bin_enabled", "0"),
         recycle_path=recycle_path,
         recycle_days=_get_setting(db, "recycle_bin_days", "7"),
@@ -3204,11 +3218,20 @@ async def get_settings_media_management(
 
 @app.post("/settings/media-management")
 async def save_settings_media_management(
+    naming_enabled: str = Form(None),
+    naming_template: str = Form(""),
     recycle_bin_enabled: str = Form(None),
     recycle_bin_path: str = Form(""),
     recycle_bin_days: str = Form("7"),
     db: Session = Depends(get_db),
 ):
+    _set_setting(db, "naming_enabled", "1" if naming_enabled else "0")
+    _set_setting(db, "naming_template", naming_template)
+    ui_logger.info(
+        "Naming config saved (enabled=%s, template=%s)",
+        bool(naming_enabled),
+        naming_template,
+    )
     try:
         recycle_days_int = max(1, int(recycle_bin_days))
     except ValueError:
@@ -3224,6 +3247,24 @@ async def save_settings_media_management(
     )
     db.commit()
     return RedirectResponse(url="/settings/media-management", status_code=303)
+
+
+@app.get("/settings/naming/preview")
+async def naming_preview(template: str = ""):
+    """Live preview for the naming template, using a sample movie in template
+    mode's vocabulary (raw codecs, measured tier, "+" language separator)."""
+    name = naming.build_output_name(
+        template=template,
+        title="Matrix Revolutions",
+        year="2003",
+        quality="1080p",
+        video_codec="h264",
+        audio_codecs="eac3",
+        audio_languages="ES+EN",
+        subtitle_languages="ES",
+        container="mkv",
+    )
+    return {"name": name}
 
 
 # -------------------------------------------------

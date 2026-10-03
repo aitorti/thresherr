@@ -423,7 +423,12 @@ def _measured_languages(media) -> list[str]:
 
 def correct_names(db: Session, batch_size: int = 1) -> int:
     """
-    Correct the name of every file that contradicts what the file really is.
+    Correct the name of every file in an *arr library that lies about itself.
+
+    Only libraries with an *arr instance are touched: there the name was
+    written by *arr, so it can contradict what the file measures. A library in
+    template mode is skipped, because Thresherr wrote its name from the
+    measured values and it is true by construction.
 
     *arr writes the name; Thresherr owns two things inside it, and only when
     they do not match the measurement: the resolution token (the file was
@@ -438,8 +443,13 @@ def correct_names(db: Session, batch_size: int = 1) -> int:
     """
     renamed = 0
     pending = 0
+    # Only *arr libraries (library_naming_mode == "arr"): there the name was
+    # written elsewhere and may lie. A template-mode library wrote its own name
+    # from the measured values, so there is nothing to correct.
     rows = (
         db.query(models.MediaFile)
+        .join(models.Library, models.MediaFile.library_id == models.Library.id)
+        .filter(models.Library.arr_instance_id.isnot(None))
         .filter(models.MediaFile.status.in_(("pending", "completed", "failed")))
         .all()
     )

@@ -1,21 +1,36 @@
 """
-Thresherr file naming: *arr owns the name, Thresherr only corrects the resolution.
+Thresherr file naming. There are TWO models, decided per library:
 
-Radarr/Sonarr name the files, and their labels carry the source and the
-resolution ("WEBDL-1080p", "Bluray-720p"). Thresherr never invents a name and
-never reformats one: it takes the name it finds and, when the resolution it
-MEASURES for the file disagrees with the one the name claims, rewrites that
-token alone (WEBDL-1080p -> WEBDL-720p). A name with no numeric resolution
-token (SDTV, DVD, a bare title) is left untouched: there is nothing to compare.
+- "*arr" mode (the library has an *arr instance assigned): *arr owns the name.
+  Thresherr never invents or reformats it; it takes the name it finds and, when
+  the resolution or the language token disagrees with what the file MEASURES,
+  rewrites that token alone (WEBDL-1080p -> WEBDL-720p, ES-EN -> ES+EN).
+- "template" mode (no *arr instance): Thresherr builds the whole name from the
+  user's template (build_output_name) with the MEASURED values, in Thresherr's
+  own vocabulary: the raw codec families ("h264", "eac3"), the measured
+  resolution tier and *arr's "+" separator for languages. The release source is
+  never invented (no WEBDL/Bluray). A library with no *arr has no other namer.
 
-The codec/language helpers below are for the UI only; the transcoder always
-works with the raw ffprobe values, never with these labels.
+The codec/language label helpers below translate the raw values for the *arr
+display surface; the transcoder always works with the raw ffprobe values.
 
 Pure module: no database, no worker imports — easy to unit test.
 """
 
 import os
 import re
+
+# Tokens the naming template understands (Radarr-style), used by template mode.
+KNOWN_TOKENS = {
+    "Title",
+    "Year",
+    "Quality",
+    "VideoCodec",
+    "AudioCodec",
+    "AudioLanguages",
+    "SubtitleLanguages",
+    "Container",
+}
 
 # ISO 639-2 -> ISO 639-1 for compact, Radarr-like names (ES-EN instead of SPA-ENG)
 _LANG_SHORT = {
@@ -29,6 +44,9 @@ _LANG_SHORT = {
 }
 
 _YEAR_RE = re.compile(r"(?<!\d)(19|20)\d{2}(?!\d)")
+_INVALID_FS_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+_MAX_NAME_LENGTH = 180
+
 # Release-name noise removed from titles (source, resolution, codecs...)
 _RELEASE_NOISE_RE = re.compile(
     r"(?i)\b(?:"
@@ -217,6 +235,86 @@ def _squeeze_separator_run(match) -> str:
     return f" {separator} " if spaced else separator
 
 
+def _collapse(text: str) -> str:
+    """Clean up separators left behind by empty tokens.
+
+    An empty token leaves its brackets behind ("The Bear () [1080p x264]"),
+    so empty groups are dropped and the separators they expose are squeezed.
+    It loops until the text stops changing, so nested cases resolve too
+    ("[()]" -> ""). Word-internal hyphens are never touched
+    ("X-Men - First Class" is left as is).
+    """
+    for _ in range(10):
+        before = text
+        # Empty bracket groups: "()" "( )" "[]" "[ ]" (not "[)").
+        text = _EMPTY_GROUPS_RE.sub("", text)
+        text = re.sub(r"\s+([\]\)])", r"\1", text)
+        text = re.sub(r"([\[\(])\s+", r"\1", text)
+        text = re.sub(r"\s{2,}", " ", text)
+        # A separator run with spaces between (" - - " -> " -").
+        text = _SEPARATOR_RUN_RE.sub(_squeeze_separator_run, text)
+        text = re.sub(r"([ _.\-])\1+", r"\1", text)
+        # Collapse spacing around underscore/dot separators only; dashes keep
+        # their spacing so hyphenated titles stay "X-Men - First Class".
+        text = re.sub(r"\s*([_.])\s*", r"\1", text)
+        if text == before:
+            break
+    return text.strip(" _.-")
+
+
+def sanitize_name(name: str) -> str:
+    """Strip filesystem-invalid characters and trim for safety."""
+    name = _INVALID_FS_CHARS.sub("_", name)
+    name = name.strip().rstrip(".")
+    if not name:
+        return ""
+    return name[:_MAX_NAME_LENGTH].rstrip(" _.-")
+
+
+def build_output_name(
+    *,
+    template: str,
+    title: str,
+    year: str = "",
+    quality: str = "",
+    video_codec: str = "",
+    audio_codecs: str = "",
+    audio_languages: str = "",
+    subtitle_languages: str = "",
+    container: str = "mkv",
+) -> str | None:
+    """
+    Render the naming template into a full file name (with extension).
+
+    Template mode only. Returns None when the template is empty or produces an
+    empty name (callers then keep the original file name).
+    """
+    if not template or not template.strip():
+        return None
+
+    values = {
+        "Title": title,
+        "Year": year,
+        "Quality": quality,
+        "VideoCodec": video_codec,
+        "AudioCodec": audio_codecs,
+        "AudioLanguages": audio_languages,
+        "SubtitleLanguages": subtitle_languages,
+        "Container": container,
+    }
+
+    out = template
+    for token, value in values.items():
+        out = out.replace("{" + token + "}", value or "")
+
+    out = sanitize_name(_collapse(out))
+    if not out:
+        return None
+
+    ext = (container or "mkv").lstrip(".")
+    return f"{out}.{ext}"
+
+
 # The quality labels *arr writes in the file name carry the resolution as a
 # numeric token ("WEBDL-1080p", "Bluray-720p", "[720p x264 ES-EN]"). Only that
 # token is Thresherr's to touch.
@@ -318,3 +416,17 @@ def unique_dest_path(directory: str, file_name: str) -> str:
         if not os.path.exists(candidate):
             return candidate
         counter += 1
+
+
+def library_naming_mode(library) -> str:
+    """Which naming model a library uses: "arr" or "template".
+
+    Decided per library by its *arr pairing: a library with an assigned *arr
+    instance keeps *arr's name (Thresherr only corrects the resolution and
+    language tokens), while a library with no pairing has no external namer and
+    Thresherr builds the name from the user's template. A missing/None
+    arr_instance_id is "no pairing", so a mixed setup works.
+    """
+    if library is not None and getattr(library, "arr_instance_id", None) is not None:
+        return "arr"
+    return "template"

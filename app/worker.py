@@ -1496,8 +1496,32 @@ def safe_replace_cross_fs(
         raise
 
 # -------------------------------------------------
-# Naming: *arr owns the name, Thresherr corrects resolution + languages
+# Naming (per-library mode: *arr corrects, or Thresherr builds from template)
 # -------------------------------------------------
+
+# Default naming template. Used when the setting is unset (template mode).
+DEFAULT_NAMING_TEMPLATE = "{Title} ({Year}) [{Quality} {VideoCodec} {AudioLanguages}]"
+
+
+def _naming_config(db) -> tuple[bool, str]:
+    """(enabled, template) from the settings table."""
+    enabled_row = (
+        db.query(models.Setting)
+        .filter(models.Setting.key == "naming_enabled")
+        .first()
+    )
+    template_row = (
+        db.query(models.Setting)
+        .filter(models.Setting.key == "naming_template")
+        .first()
+    )
+    enabled = bool(enabled_row and enabled_row.value == "1")
+    template = (
+        template_row.value
+        if template_row and template_row.value
+        else DEFAULT_NAMING_TEMPLATE
+    )
+    return enabled, template
 
 
 def _output_quality(video: dict, video_plan: dict) -> str | None:
@@ -1505,6 +1529,112 @@ def _output_quality(video: dict, video_plan: dict) -> str | None:
     if video_plan and video_plan.get("action") == "transcode" and video_plan.get("scale_height"):
         return f"{int(video_plan['scale_height'])}p"
     return naming.quality_from_dimensions(video.get("width"), video.get("height"))
+
+
+def _output_codec(video: dict, video_plan: dict) -> str | None:
+    """Codec of the OUTPUT video stream, in Thresherr's internal vocabulary.
+
+    Template mode only (a library with no *arr pairing): the name must say what
+    the file measures, so the token carries the raw ffprobe codec ("h264",
+    "hevc"), never *arr's display label ("x264") -- see thresherr-arr-parity 1.
+    """
+    if video_plan and video_plan.get("action") == "transcode":
+        return video_plan.get("target_codec_name") or video_plan.get("target_codec")
+    return video.get("codec")
+
+
+def _naming_context(job: models.MediaFile, job_plan: dict, inspection: dict) -> dict:
+    """Token values for the naming template, all from the MEASURED output.
+
+    Template mode only. Values use Thresherr's own vocabulary: the raw codec
+    families ("h264", "eac3"), the measured resolution tier and *arr's "+"
+    separator for languages. The release source is never invented.
+    """
+    raw_title = os.path.splitext(os.path.basename(job.full_path))[0]
+    title = naming.clean_title(job.full_path)
+    year = naming.extract_year(raw_title)
+
+    kept_audio = [
+        s
+        for s in job_plan.get("audio", {}).get("streams", [])
+        if s.get("action") in ("copy", "transcode")
+    ]
+    kept_subs = [
+        s
+        for s in job_plan.get("subtitles", {}).get("streams", [])
+        if s.get("action") in ("copy", "transcode")
+    ]
+
+    audio_codecs: list[str] = []
+    audio_langs: list[str] = []
+    for s in kept_audio:
+        codec = s.get("target_codec") or s.get("codec")
+        if codec and codec not in audio_codecs:
+            audio_codecs.append(codec)
+        lang = naming.short_language(s.get("language"))
+        if lang and lang not in audio_langs:
+            audio_langs.append(lang)
+
+    sub_langs: list[str] = []
+    for s in kept_subs:
+        lang = naming.short_language(s.get("language"))
+        if lang and lang not in sub_langs:
+            sub_langs.append(lang)
+
+    video = inspection.get("video", {}) or {}
+    video_plan = job_plan.get("video", {}) or {}
+
+    return {
+        "title": title,
+        "year": year,
+        "quality": _output_quality(video, video_plan) or "",
+        "video_codec": _output_codec(video, video_plan) or "",
+        "audio_codecs": "+".join(audio_codecs),
+        "audio_languages": "+".join(audio_langs),
+        "subtitle_languages": "+".join(sub_langs),
+        "container": job_plan.get("container") or "mkv",
+    }
+
+
+def build_output_name_from_job(
+    job: models.MediaFile, job_plan: dict, inspection: dict, template: str
+) -> str | None:
+    """Full output file name for a job, or None to keep the original name."""
+    ctx = _naming_context(job, job_plan, inspection)
+    return naming.build_output_name(template=template, **ctx)
+
+
+def naming_output_name(
+    job: models.MediaFile, job_plan: dict, inspection: dict,
+    template_enabled: bool, template: str,
+) -> str | None:
+    """Name for the job's output, dispatched on the library's naming mode.
+
+    - "arr" mode: *arr owns the name; only the resolution and language tokens
+      are corrected when they disagree with what the file measures.
+    - "template" mode: the whole name is rebuilt from the user's template with
+      the measured values (only when the template toggle is on).
+
+    Returns None when the name should be left alone; the caller then only
+    switches the extension to the output container.
+    """
+    base_name = os.path.basename(job.full_path)
+    if naming.library_naming_mode(job.library) == "arr":
+        measured = _output_quality(
+            inspection.get("video", {}) or {},
+            job_plan.get("video", {}) or {},
+        )
+        new_name = naming.retarget_resolution(base_name, measured)
+        new_name = naming.retarget_languages(
+            new_name or base_name, _output_languages(job_plan)
+        ) or new_name
+    elif template_enabled:
+        new_name = build_output_name_from_job(job, job_plan, inspection, template)
+    else:
+        new_name = None
+    if not new_name or new_name == base_name:
+        return None
+    return new_name
 
 
 def _output_languages(job_plan: dict) -> list[str]:
@@ -1692,23 +1822,19 @@ def run_worker():
                 )
                 directory = os.path.dirname(job.full_path)
 
-                # Naming: *arr owns the name. Thresherr only corrects the
-                # resolution token when the file it just produced measures a
-                # different tier (WEBDL-1080p -> WEBDL-720p).
+                # Naming is decided PER LIBRARY (see naming_output_name): *arr
+                # mode corrects the tokens of the name it found; template mode
+                # rebuilds it from the settings with the measured values.
                 final_path = None
-                measured = _output_quality(
-                    inspection.get("video", {}) or {},
-                    job_plan.get("video", {}) or {},
-                )
                 base_name = os.path.basename(job.full_path)
-                new_name = naming.retarget_resolution(base_name, measured)
-                new_name = naming.retarget_languages(
-                    new_name or base_name, _output_languages(job_plan)
-                ) or new_name
-                if new_name and new_name != base_name:
+                naming_enabled, naming_template = _naming_config(db)
+                new_name = naming_output_name(
+                    job, job_plan, inspection, naming_enabled, naming_template
+                )
+                if new_name:
                     final_path = naming.unique_dest_path(directory, new_name)
                     logger.info(
-                        "Name corrected to what the file is: %s -> %s",
+                        "Output named: %s -> %s",
                         base_name,
                         os.path.basename(final_path),
                     )
