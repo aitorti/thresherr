@@ -39,6 +39,10 @@
               class="mt-2 px-3 py-1 rounded-md bg-slate-800 border border-slate-700 text-xs text-amber-300 hover:bg-slate-700 transition-colors">
         {{ t('integrations.test') }}
       </button>
+      <p class="mt-2 text-xs {% if inst.libraries_assigned %}text-slate-500{% else %}text-slate-600{% endif %}">
+        {{ t('integrations.assigned') }}: {{ inst.libraries_assigned }}
+        {% if not inst.libraries_assigned %} — {{ t('integrations.no_libraries') }}{% endif %}
+      </p>
     </div>
     {% endfor %}
 

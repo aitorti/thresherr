@@ -335,6 +335,13 @@ def instances_context(db) -> list:
     for kind in ARR_KINDS:
         connection = connection_for(db, kind)
         config = _config_of(connection)
+        assigned = 0
+        if connection is not None:
+            assigned = (
+                db.query(models.Library)
+                .filter(models.Library.arr_instance_id == connection.id)
+                .count()
+            )
         out.append({
             "kind": kind,
             "label": kind.capitalize(),
@@ -342,6 +349,7 @@ def instances_context(db) -> list:
             "url": (config.get("url") or "").strip(),
             "has_key": bool((config.get("api_key") or "").strip()),
             "connection_id": connection.id if connection else None,
+            "libraries_assigned": assigned,
         })
     return out
 

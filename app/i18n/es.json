@@ -424,5 +424,7 @@
   "integrations.never_deletes": "nunca borra nada",
   "integrations.compared": "bibliotecas comparadas",
   "integrations.skipped_libs": "Bibliotecas sin instancia asignada",
-  "integrations.skipped_hint": "asignales una instancia arriba para que entren en la sincronizacion"
+  "integrations.skipped_hint": "asignales una instancia arriba para que entren en la sincronizacion",
+  "integrations.assigned": "bibliotecas asignadas",
+  "integrations.no_libraries": "esta base de datos no tiene bibliotecas que asignarle"
 }

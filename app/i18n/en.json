@@ -424,5 +424,7 @@
   "integrations.never_deletes": "never deletes anything",
   "integrations.compared": "libraries compared",
   "integrations.skipped_libs": "Libraries with no instance assigned",
-  "integrations.skipped_hint": "assign one above so they take part in the sync"
+  "integrations.skipped_hint": "assign one above so they take part in the sync",
+  "integrations.assigned": "libraries assigned",
+  "integrations.no_libraries": "this database has no libraries to assign to it"
 }
