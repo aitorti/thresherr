@@ -135,6 +135,12 @@
             {{ t('nav.media_management') }}
           </a>
 
+          <a href="/settings/integrations"
+             class="block px-3 py-2 rounded-md mb-1 transition-colors
+                    {% if path.startswith('/settings/integrations') %} bg-slate-800 text-amber-300 border border-slate-700 {% else %} text-slate-200 hover:bg-slate-800/60 {% endif %}">
+            {{ t('nav.integrations') }}
+          </a>
+
           <a href="/settings/general"
              class="block px-3 py-2 rounded-md mb-1 transition-colors
                     {% if path.startswith('/settings/general') %} bg-slate-800 text-amber-300 border border-slate-700 {% else %} text-slate-200 hover:bg-slate-800/60 {% endif %}">

@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from sqlalchemy.orm import Session
 import models
+import arr_sync
 import naming
 from logging_setup import get_logger
 
@@ -853,6 +854,15 @@ def scan_libraries(db: Session, batch_size: int = 250,
 
     renamed_count = correct_names(db)
 
+    # Tell *arr what the files really are (thresherr -> *arr). Best effort: a
+    # broken integration must never break a scan, and it only ever rewrites the
+    # quality field of *arr's own record. It never deletes anything.
+    try:
+        arr_counters = arr_sync.sync(db)
+    except Exception:
+        logger.warning("Arr sync skipped", exc_info=True)
+        arr_counters = {"applied": 0, "failed": 0}
+
     return {
         "new": new_files_count,
         "replaced": refreshed_files_count,
@@ -860,6 +870,8 @@ def scan_libraries(db: Session, batch_size: int = 250,
         "backfilled": backfilled_count,
         "removed": removed_count,
         "renamed": renamed_count,
+        "arr_applied": arr_counters.get("applied", 0),
+        "arr_failed": arr_counters.get("failed", 0),
         "unreadable": unreadable_count,
         "unreadable_new": new_unreadable_count,
     }

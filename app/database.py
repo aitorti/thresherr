@@ -134,6 +134,15 @@ def _ensure_schema_columns() -> None:
                 )
                 con.commit()
                 print("[database] added column media_files.disk_ino")
+            lcols = [
+                r[1] for r in con.execute("PRAGMA table_info(libraries)")
+            ]
+            if lcols and "arr_instance_id" not in lcols:
+                con.execute(
+                    "ALTER TABLE libraries ADD COLUMN arr_instance_id INTEGER"
+                )
+                con.commit()
+                print("[database] added column libraries.arr_instance_id")
         finally:
             con.close()
     except Exception as exc:

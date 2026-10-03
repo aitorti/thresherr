@@ -63,6 +63,10 @@ class Library(Base):
     profile_id = Column(Integer, ForeignKey("profiles.id"), nullable=False)
     profile = relationship("Profile", back_populates="libraries")
 
+    # *arr instance this library belongs to (a connections row of kind
+    # radarr/sonarr). NULL = Thresherr tells *arr nothing about this library.
+    arr_instance_id = Column(Integer, nullable=True)
+
     media_files = relationship(
         "MediaFile",
         back_populates="library",

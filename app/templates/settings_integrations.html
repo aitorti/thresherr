@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="max-w-4xl">
+  <div class="text-xs text-slate-500 font-semibold mb-1">{{ t('nav.settings') }} → {{ t('nav.integrations') }}</div>
+  <h1 class="text-2xl font-extrabold text-slate-100 mb-2">{{ t('integrations.title') }}</h1>
+  <p class="text-xs text-slate-500 mb-4">{{ t('integrations.hint') }}</p>
+
+  {% if notice %}
+  <div class="rounded-md bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-amber-300 mb-4 font-mono">{{ notice }}</div>
+  {% endif %}
+
+  <form method="post" action="/settings/integrations"
+        class="rounded-lg border border-slate-700 bg-slate-900 p-5 space-y-6">
+
+    {% for inst in instances %}
+    <div>
+      <h2 class="text-sm font-bold text-slate-200 mb-2">{{ inst.label }}</h2>
+      <label class="flex items-center gap-2 cursor-pointer mb-2">
+        <input type="checkbox" name="{{ inst.kind }}_enabled" value="1"
+               {% if inst.enabled %}checked{% endif %} class="w-4 h-4 accent-amber-500">
+        <span class="text-sm text-slate-200">{{ t('integrations.enabled') }}</span>
+      </label>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">{{ t('integrations.url') }}</label>
+          <input type="text" name="{{ inst.kind }}_url" value="{{ inst.url }}"
+                 placeholder="http://192.168.1.35:7878" autocomplete="off"
+                 class="w-full font-mono text-xs bg-slate-800 border border-slate-700 rounded-md px-3 py-2 text-slate-200 focus:outline-none focus:border-amber-500">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">{{ t('integrations.api_key') }}</label>
+          <input type="password" name="{{ inst.kind }}_key" value="" autocomplete="new-password"
+                 placeholder="{% if inst.has_key %}{{ t('integrations.api_key_set') }}{% endif %}"
+                 class="w-full font-mono text-xs bg-slate-800 border border-slate-700 rounded-md px-3 py-2 text-slate-200 focus:outline-none focus:border-amber-500">
+        </div>
+      </div>
+      <button type="submit" formaction="/settings/integrations/test" name="test_kind" value="{{ inst.kind }}"
+              class="mt-2 px-3 py-1 rounded-md bg-slate-800 border border-slate-700 text-xs text-amber-300 hover:bg-slate-700 transition-colors">
+        {{ t('integrations.test') }}
+      </button>
+    </div>
+    {% endfor %}
+
+    <div class="border-t border-slate-800 pt-5">
+      <h2 class="text-sm font-bold text-slate-200 mb-1">{{ t('integrations.mapping') }}</h2>
+      <p class="text-xs text-slate-500 mb-3">{{ t('integrations.mapping_hint') }}</p>
+      <table class="w-full text-xs">
+        <thead class="text-slate-500 uppercase tracking-widest">
+          <tr>
+            <th class="text-left py-1">{{ t('integrations.library') }}</th>
+            <th class="text-left py-1">{{ t('integrations.instance') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for lib in libraries %}
+          <tr class="border-t border-slate-800">
+            <td class="py-1 text-slate-300">{{ lib.name }}</td>
+            <td class="py-1">
+              <select name="arr_instance_{{ lib.id }}"
+                      class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-slate-200">
+                <option value="">{{ t('integrations.none') }}</option>
+                {% for inst in instances %}
+                  {% if inst.connection_id %}
+                  <option value="{{ inst.connection_id }}"
+                          {% if lib.arr_instance_id == inst.connection_id %}selected{% endif %}>{{ inst.label }}</option>
+                  {% endif %}
+                {% endfor %}
+              </select>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="flex flex-wrap gap-2 border-t border-slate-800 pt-5">
+      <button type="submit"
+              class="px-4 py-2 rounded-md bg-amber-600 text-sm text-slate-950 font-bold hover:bg-amber-500 transition-colors">
+        {{ t('integrations.save') }}
+      </button>
+      <button type="submit" formaction="/settings/integrations/run" name="mode" value="preview"
+              class="px-4 py-2 rounded-md bg-slate-800 border border-slate-700 text-sm text-slate-200 hover:bg-slate-700 transition-colors">
+        {{ t('integrations.preview') }}
+      </button>
+      <button type="submit" formaction="/settings/integrations/run" name="mode" value="apply"
+              class="px-4 py-2 rounded-md bg-slate-800 border border-slate-700 text-sm text-amber-300 hover:bg-slate-700 transition-colors">
+        {{ t('integrations.apply') }}
+      </button>
+    </div>
+  </form>
+
+  {% if plan %}
+  <div class="mt-5 rounded-lg border border-slate-700 bg-slate-900 p-5">
+    <h2 class="text-sm font-bold text-slate-200 mb-2">
+      {{ t('integrations.planned') }}: {{ plan['items'] | length }}
+    </h2>
+    <p class="text-xs text-slate-500 mb-3">
+      {{ t('integrations.not_expressible') }}: {{ plan['items'] | selectattr('expressible', 'equalto', false) | list | length }}
+      · {{ t('integrations.unmapped') }}: {{ plan.unmapped }}
+      · {{ t('integrations.never_deletes') }}
+    </p>
+    {% if plan.errors %}
+      {% for err in plan.errors %}
+      <div class="text-xs text-red-400 font-mono mb-1">{{ err }}</div>
+      {% endfor %}
+    {% endif %}
+    {% if plan['items'] %}
+    <table class="w-full text-xs">
+      <thead class="text-slate-500 uppercase tracking-widest">
+        <tr>
+          <th class="text-left py-1">{{ t('integrations.col_file') }}</th>
+          <th class="text-left py-1">{{ t('integrations.col_current') }}</th>
+          <th class="text-left py-1">{{ t('integrations.col_target') }}</th>
+          <th class="text-left py-1">{{ t('integrations.col_cutoff') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for item in plan['items'] %}
+        <tr class="border-t border-slate-800">
+          <td class="py-1 text-slate-400">{{ item.library }} · {{ item.media_id }}</td>
+          <td class="py-1 font-mono text-slate-300">{{ item.current }}</td>
+          <td class="py-1 font-mono {% if item.expressible %}text-green-400{% else %}text-red-400{% endif %}">
+            {{ item.target }}{% if not item.expressible %} ({{ t('integrations.not_expressible') }}){% endif %}
+          </td>
+          <td class="py-1 text-slate-500">{{ item.cutoff }}{% if item.expressible and not item.meets_cutoff %} ⚠{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <p class="text-xs text-green-400">{{ t('integrations.planned_none') }}</p>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if result %}
+  <div class="mt-5 rounded-lg border border-slate-700 bg-slate-900 p-5 text-xs">
+    <h2 class="text-sm font-bold text-slate-200 mb-2">{{ t('integrations.applied') }}</h2>
+    <p class="text-slate-300 font-mono">
+      {{ t('integrations.applied') }}: {{ result.applied }}
+      · {{ t('integrations.failed') }}: {{ result.failed }}
+      · {{ t('integrations.not_expressible') }}: {{ result.not_expressible }}
+      · {{ t('integrations.unmapped') }}: {{ result.unmapped }}
+    </p>
+    {% for problem in result.problems %}
+      <div class="text-red-400 font-mono mt-1">{{ problem }}</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

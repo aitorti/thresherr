@@ -2,6 +2,7 @@ from fastapi import FastAPI, Request, Form, Depends, HTTPException, Query, Body
 from fastapi.responses import HTMLResponse, RedirectResponse, FileResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from fastapi import APIRouter
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func
 from database import engine, SessionLocal, DB_PATH
@@ -17,6 +18,7 @@ from logging_setup import (
     set_log_level,
 )
 import i18n
+import arr_sync
 import naming
 import backups
 import health
@@ -3119,6 +3121,57 @@ async def logout_submit(request: Request):
 async def reset_api_key_route(db: Session = Depends(get_db)):
     reset_api_key(db)
     return RedirectResponse(url="/settings/general", status_code=303)
+
+
+# -------------------------------------------------
+# Settings: INTEGRATIONS (Radarr / Sonarr)
+# -------------------------------------------------
+
+def _integrations_page(request: Request, db: Session, notice=None, plan=None,
+                       result=None) -> HTMLResponse:
+    stats = compute_global_stats(db)
+    return render(
+        request=request,
+        name="settings_integrations.html",
+        db=db,
+        **stats,
+        instances=arr_sync.instances_context(db),
+        libraries=arr_sync.library_rows(db),
+        notice=notice,
+        plan=plan,
+        result=result,
+    )
+
+
+@app.get("/settings/integrations", response_class=HTMLResponse)
+async def get_settings_integrations(request: Request, db: Session = Depends(get_db)):
+    return _integrations_page(request, db)
+
+
+@app.post("/settings/integrations")
+async def save_settings_integrations(request: Request, db: Session = Depends(get_db)):
+    form = await request.form()
+    arr_sync.save_instances(db, form)
+    ui_logger.info("Integrations config saved")
+    return RedirectResponse(url="/settings/integrations", status_code=303)
+
+
+@app.post("/settings/integrations/test", response_class=HTMLResponse)
+async def test_settings_integrations(request: Request, db: Session = Depends(get_db)):
+    form = await request.form()
+    kind = form.get("test_kind") or arr_sync.ARR_KINDS[0]
+    return _integrations_page(request, db, notice=arr_sync.describe_connection(db, kind))
+
+
+@app.post("/settings/integrations/run", response_class=HTMLResponse)
+async def run_settings_integrations(request: Request, db: Session = Depends(get_db)):
+    """Preview or run the *arr sync. The HTTP work runs off the event loop."""
+    form = await request.form()
+    if (form.get("mode") or "preview") == "apply":
+        result = await run_in_threadpool(arr_sync.sync, db, False)
+        return _integrations_page(request, db, result=result)
+    plan = await run_in_threadpool(arr_sync.build_plan, db)
+    return _integrations_page(request, db, plan=plan)
 
 
 # -------------------------------------------------
