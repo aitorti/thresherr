@@ -115,6 +115,7 @@
     <table class="w-full text-xs">
       <thead class="text-slate-500 uppercase tracking-widest">
         <tr>
+          <th class="text-left py-1">{{ t('integrations.library') }}</th>
           <th class="text-left py-1">{{ t('integrations.col_file') }}</th>
           <th class="text-left py-1">{{ t('integrations.col_current') }}</th>
           <th class="text-left py-1">{{ t('integrations.col_target') }}</th>
@@ -124,12 +125,15 @@
       <tbody>
       {% for item in plan['items'] %}
         <tr class="border-t border-slate-800">
-          <td class="py-1 text-slate-400">{{ item.library }} · {{ item.media_id }}</td>
+          <td class="py-1 text-slate-500">{{ item.library }}</td>
+          <td class="py-1 text-slate-300">{{ item.file_name }}</td>
           <td class="py-1 font-mono text-slate-300">{{ item.current }}</td>
           <td class="py-1 font-mono {% if item.expressible %}text-green-400{% else %}text-red-400{% endif %}">
             {{ item.target }}{% if not item.expressible %} ({{ t('integrations.not_expressible') }}){% endif %}
           </td>
-          <td class="py-1 text-slate-500">{{ item.cutoff }}{% if item.expressible and not item.meets_cutoff %} ⚠{% endif %}</td>
+          <td class="py-1 text-slate-500">
+            {{ item.cutoff or '—' }}{% if item.expressible and item.meets_cutoff is sameas false %} ⚠{% endif %}
+          </td>
         </tr>
       {% endfor %}
       </tbody>

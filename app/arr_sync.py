@@ -200,6 +200,10 @@ def build_plan(db) -> dict:
             ladder = client.qualities()
             cutoffs = client.cutoffs()
             index = client.movie_index() if kind == "radarr" else client.series_index()
+            # The API gives the cutoff as a quality id; the ladder gives us the
+            # name and the weight we compare against.
+            by_id = {entry["id"]: (name, entry.get("weight") or 0)
+                     for name, entry in ladder.items()}
         except ArrError as exc:
             errors.append("%s: %s" % (library.name, exc))
             continue
@@ -222,18 +226,23 @@ def build_plan(db) -> dict:
                 continue  # already the truth
             target = current[:match.start(1)] + measured + current[match.end(1):]
             entry = ladder.get(target)
-            cutoff_name = cutoffs.get(record.get("profile_id"))
+            cutoff_name, cutoff_weight = by_id.get(
+                cutoffs.get(record.get("profile_id")), (None, None)
+            )
             item = {
                 "library": library.name,
                 "media_id": media.id,
+                "file_name": media.file_name,
                 "file_id": record.get("file_id"),
                 "current": current,
                 "target": target,
                 "quality_id": entry["id"] if entry else None,
                 "expressible": entry is not None,
-                "meets_cutoff": bool(
-                    entry and cutoff_name
-                    and entry.get("weight", 0) >= ladder.get(cutoff_name, {}).get("weight", 0)
+                # Only a known cutoff can warn: an unknown one must not pretend
+                # the file is fine, and must not pretend it is not either.
+                "meets_cutoff": (
+                    None if (entry is None or cutoff_weight is None)
+                    else entry.get("weight", 0) >= cutoff_weight
                 ),
                 "cutoff": cutoff_name,
             }
