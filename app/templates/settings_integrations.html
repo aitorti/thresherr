@@ -6,6 +6,12 @@
   <h1 class="text-2xl font-extrabold text-slate-100 mb-2">{{ t('integrations.title') }}</h1>
   <p class="text-xs text-slate-500 mb-4">{{ t('integrations.hint') }}</p>
 
+  {% if read_only %}
+  <div class="rounded-md bg-amber-950/60 border border-amber-700 px-3 py-2 text-xs text-amber-300 mb-4">
+    {{ t('integrations.read_only') }}
+  </div>
+  {% endif %}
+
   {% if notice %}
   <div class="rounded-md bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-amber-300 mb-4 font-mono">{{ notice }}</div>
   {% endif %}

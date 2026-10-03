@@ -426,5 +426,6 @@
   "integrations.skipped_libs": "Bibliotecas sin instancia asignada",
   "integrations.skipped_hint": "asignales una instancia arriba para que entren en la sincronizacion",
   "integrations.assigned": "bibliotecas asignadas",
-  "integrations.no_libraries": "esta base de datos no tiene bibliotecas que asignarle"
+  "integrations.no_libraries": "esta base de datos no tiene bibliotecas que asignarle",
+  "integrations.read_only": "Este entorno es de SOLO LECTURA: la sincronizacion no escribe en *arr. La previsualizacion funciona con normalidad."
 }

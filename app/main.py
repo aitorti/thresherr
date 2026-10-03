@@ -3140,6 +3140,7 @@ def _integrations_page(request: Request, db: Session, notice=None, plan=None,
         notice=notice,
         plan=plan,
         result=result,
+        read_only=arr_sync.read_only(),
     )
 
 

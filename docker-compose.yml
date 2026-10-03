@@ -14,6 +14,12 @@ services:
   app:
     build: .
     container_name: thresherr-dev-app
+    environment:
+      # El taller NO escribe en *arr: la previsualizacion funciona, la
+      # sincronizacion se niega. Su base de datos describe ficheros de
+      # prueba, y emparejarlos contra el *arr real escribiria alli datos
+      # de esos ficheros de prueba.
+      THRESHERR_ARR_READ_ONLY: "1"
     ports:
       - "8506:8000"
     volumes:
@@ -27,6 +33,12 @@ services:
   worker:
     build: .
     container_name: thresherr-dev-worker
+    environment:
+      # El taller NO escribe en *arr: la previsualizacion funciona, la
+      # sincronizacion se niega. Su base de datos describe ficheros de
+      # prueba, y emparejarlos contra el *arr real escribiria alli datos
+      # de esos ficheros de prueba.
+      THRESHERR_ARR_READ_ONLY: "1"
     command: ["python", "worker.py"]
     # ── Límite de CPU opcional (red de seguridad) ─────────────────────
     # El escaneo y el transcode pueden saturar el host en bibliotecas

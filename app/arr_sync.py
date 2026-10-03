@@ -32,6 +32,18 @@ RESOLUTION_RE = re.compile(r"(?<!\d)(2160p|1440p|1080p|720p|576p|480p)(?!\d)")
 EPISODE_RE = re.compile(r"(?i)S\d+E\d+")
 ARR_KINDS = ("radarr", "sonarr")
 
+# Set this in an environment that must never write to *arr (the workshop): the
+# preview keeps working, the sync refuses. A test database describes test
+# files, and pairing them against the real *arr would write test values there.
+READ_ONLY_ENV = "THRESHERR_ARR_READ_ONLY"
+
+
+def read_only() -> bool:
+    """True when this instance must never write to *arr."""
+    return (os.environ.get(READ_ONLY_ENV) or "").strip().lower() in (
+        "1", "true", "yes", "on",
+    )
+
 
 class ArrError(Exception):
     """Anything that went wrong talking to *arr."""
@@ -253,6 +265,12 @@ def build_plan(db) -> dict:
 
 def apply_plan(db, plan: dict) -> dict:
     """Send the corrections to *arr. Only rewrites the quality field."""
+    if read_only():
+        logger_note = ("solo lectura: esta instancia no escribe en *arr "
+                       "(%s=1)" % READ_ONLY_ENV)
+        return {"applied": 0, "failed": 0,
+                "skipped": len(plan.get("items") or []),
+                "problems": [logger_note], "read_only": True}
     clients = {}
     for connection_id, kind, url, key in instances(db):
         clients[connection_id] = ArrClient(url, key)
@@ -295,6 +313,7 @@ def sync(db, dry_run: bool = False) -> dict:
         "failed": 0,
         "skipped": 0,
         "problems": [],
+        "read_only": read_only(),
     }
     if dry_run:
         return out

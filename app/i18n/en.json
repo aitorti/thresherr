@@ -426,5 +426,6 @@
   "integrations.skipped_libs": "Libraries with no instance assigned",
   "integrations.skipped_hint": "assign one above so they take part in the sync",
   "integrations.assigned": "libraries assigned",
-  "integrations.no_libraries": "this database has no libraries to assign to it"
+  "integrations.no_libraries": "this database has no libraries to assign to it",
+  "integrations.read_only": "This environment is READ-ONLY: the sync does not write to *arr. The preview works as usual."
 }
