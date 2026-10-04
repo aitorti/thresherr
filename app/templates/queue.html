@@ -31,7 +31,7 @@
   </div>
 
   <!-- Queue table -->
-  <div class="rounded-lg border border-slate-700 bg-slate-900 overflow-hidden">
+  <div class="rounded-lg border border-slate-700 bg-slate-900 overflow-hidden" data-paginate data-page-key="queue">
     <table class="w-full text-left">
       <thead>
         <tr class="bg-slate-800/80 text-[10px] uppercase tracking-widest text-slate-400">
@@ -43,7 +43,7 @@
       </thead>
       <tbody>
         {% for file in entries %}
-        <tr class="border-b border-slate-800 hover:bg-slate-800/40">
+        <tr data-page-row class="border-b border-slate-800 hover:bg-slate-800/40">
           <td class="py-2 px-3 text-sm text-slate-200 break-words max-w-[420px] truncate" title="{{ file.file_name }}">
             {{ file.file_name }}
           </td>

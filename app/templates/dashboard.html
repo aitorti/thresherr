@@ -152,7 +152,7 @@
 {# TABLE VIEW                                                          #}
 {# ------------------------------------------------------------------ #}
 {% if view == 'table' %}
-<div class="bg-slate-800 rounded-xl border border-slate-700 shadow-2xl overflow-hidden mb-12">
+<div class="bg-slate-800 rounded-xl border border-slate-700 shadow-2xl overflow-hidden mb-12" data-paginate data-page-key="dashboard">
   <div class="overflow-x-auto">
     <table class="w-full text-left border-collapse" id="mediaTable">
       <thead class="bg-slate-900/80 text-slate-500 uppercase text-[11px] tracking-widest border-b border-slate-700">
@@ -173,7 +173,7 @@
       </thead>
       <tbody class="divide-y divide-slate-700/50">
         {% for file in media_files %}
-        <tr class="hover:bg-slate-700/20 transition-colors text-sm" data-media-id="{{ file.id }}"
+        <tr class="hover:bg-slate-700/20 transition-colors text-sm" data-page-row data-media-id="{{ file.id }}"
             data-und-blocked="{% if (file.audio_languages and "und" in file.audio_languages) or (file.subtitle_languages and "und" in file.subtitle_languages) %}{% if not file.stream_overrides %}true{% else %}false{% endif %}{% else %}false{% endif %}"
        data-profile-compliant="{{ 'true' if file.profile_compliant else 'false' }}"
        data-source-changed="{{ 'true' if file.source_changed_at else 'false' }}" data-unreadable="{{ 'true' if file.unreadable_at else 'false' }}">
@@ -219,9 +219,9 @@
 {# POSTERS VIEW                                                        #}
 {# ------------------------------------------------------------------ #}
 {% if view == 'posters' %}
-<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 mb-12">
+<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 mb-12" data-paginate data-page-key="dashboard">
   {% for file in media_files %}
-  <div class="bg-slate-900 rounded-xl border border-slate-700 overflow-hidden hover:border-slate-500 transition-colors flex flex-col"
+  <div class="bg-slate-900 rounded-xl border border-slate-700 overflow-hidden hover:border-slate-500 transition-colors flex flex-col" data-page-row
        data-media-id="{{ file.id }}"
        data-und-blocked="{% if (file.audio_languages and "und" in file.audio_languages) or (file.subtitle_languages and "und" in file.subtitle_languages) %}{% if not file.stream_overrides %}true{% else %}false{% endif %}{% else %}false{% endif %}"
        data-profile-compliant="{{ 'true' if file.profile_compliant else 'false' }}"
@@ -254,9 +254,9 @@
 {# OVERVIEW VIEW                                                       #}
 {# ------------------------------------------------------------------ #}
 {% if view == 'overview' %}
-<div class="space-y-3 mb-12">
+<div class="space-y-3 mb-12" data-paginate data-page-key="dashboard">
   {% for file in media_files %}
-  <div class="flex gap-4 bg-slate-900 rounded-xl border border-slate-700 p-3 hover:border-slate-500 transition-colors"
+  <div class="flex gap-4 bg-slate-900 rounded-xl border border-slate-700 p-3 hover:border-slate-500 transition-colors" data-page-row
        data-media-id="{{ file.id }}"
        data-und-blocked="{% if (file.audio_languages and "und" in file.audio_languages) or (file.subtitle_languages and "und" in file.subtitle_languages) %}{% if not file.stream_overrides %}true{% else %}false{% endif %}{% else %}false{% endif %}"
        data-profile-compliant="{{ 'true' if file.profile_compliant else 'false' }}"

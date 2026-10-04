@@ -439,5 +439,11 @@
   "integrations.skipped_hint": "asignales una instancia arriba para que entren en la sincronizacion",
   "integrations.assigned": "bibliotecas asignadas",
   "integrations.no_libraries": "esta base de datos no tiene bibliotecas que asignarle",
-  "integrations.read_only": "Este entorno es de SOLO LECTURA: la sincronizacion no escribe en *arr. La previsualizacion funciona con normalidad."
+  "integrations.read_only": "Este entorno es de SOLO LECTURA: la sincronizacion no escribe en *arr. La previsualizacion funciona con normalidad.",
+  "page.per_page": "Por página",
+  "page.all": "Todos",
+  "page.prev": "Anterior",
+  "page.next": "Siguiente",
+  "page.page_of": "Página {page} de {total}",
+  "page.jump": "Ir a página"
 }

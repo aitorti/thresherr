@@ -439,5 +439,11 @@
   "integrations.skipped_hint": "assign one above so they take part in the sync",
   "integrations.assigned": "libraries assigned",
   "integrations.no_libraries": "this database has no libraries to assign to it",
-  "integrations.read_only": "This environment is READ-ONLY: the sync does not write to *arr. The preview works as usual."
+  "integrations.read_only": "This environment is READ-ONLY: the sync does not write to *arr. The preview works as usual.",
+  "page.per_page": "Per page",
+  "page.all": "All",
+  "page.prev": "Previous",
+  "page.next": "Next",
+  "page.page_of": "Page {page} of {total}",
+  "page.jump": "Go to page"
 }

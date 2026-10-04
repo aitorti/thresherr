@@ -975,7 +975,6 @@ async def get_queue(
             models.MediaFile.status.in_(("pending", "queued", "processing", "completed"))
         )
         .order_by(models.MediaFile.id.desc())
-        .limit(500)
         .all()
     )
     counts = {"pending": 0, "queued": 0, "processing": 0, "completed": 0}
@@ -1010,10 +1009,9 @@ async def activity_history(
     request: Request,
     status: str = "all",
     q: str = "",
-    page: int = 1,
     db: Session = Depends(get_db),
 ):
-    """Activity -> History: processed files (completed/failed), paginated."""
+    """Activity -> History: processed files (completed/failed)."""
     stats = compute_global_stats(db)
 
     query = db.query(models.MediaFile).filter(
@@ -1026,14 +1024,10 @@ async def activity_history(
     if q:
         query = query.filter(models.MediaFile.file_name.ilike(f"%{q}%"))
 
-    total = query.count()
-    entries = (
-        query.order_by(models.MediaFile.finished_at.desc())
-        .offset((page - 1) * LOGS_PER_PAGE)
-        .limit(LOGS_PER_PAGE)
-        .all()
-    )
-    has_more = (page * LOGS_PER_PAGE) < total
+    # Client-side pagination: hand EVERY matching row to the page and let the
+    # browser slice them, so the size selector can offer "all" without a
+    # server round trip. Same ordering as before (newest first).
+    entries = query.order_by(models.MediaFile.finished_at.desc()).all()
 
     is_hx = request.headers.get("HX-Request") == "true"
     template_name = "_history_rows.html" if is_hx else "activities_history.html"
@@ -1046,8 +1040,6 @@ async def activity_history(
         entries=entries,
         status=status,
         q=q,
-        page=page,
-        has_more=has_more,
     )
 
 # -------------------------------------------------

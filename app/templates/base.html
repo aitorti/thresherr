@@ -372,6 +372,152 @@
       }
     })();
   </script>
+  <script>
+    // ------------------------------------------------------------------
+    // Shared client-side pagination: a page-size selector, prev/next and a
+    // "N/total" counter under every list marked with data-paginate.
+    // Rows carry data-page-row; the chosen size persists in localStorage.
+    // ------------------------------------------------------------------
+    window.THRESHERR_PAGINATION = {
+      perPage: {{ t('page.per_page')|tojson }},
+      all: {{ t('page.all')|tojson }},
+      prev: {{ t('page.prev')|tojson }},
+      next: {{ t('page.next')|tojson }},
+      pageOf: {{ t('page.page_of')|tojson }},
+      jump: {{ t('page.jump')|tojson }},
+    };
+
+    (function () {
+      const SIZES = [10, 20, 30, 50, 100];
+      const L = () => window.THRESHERR_PAGINATION;
+      const btnClass = "px-2 py-0.5 rounded border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-default";
+      const selClass = "px-2 py-1 rounded border border-slate-700 bg-slate-800 text-slate-200 focus:outline-none focus:border-amber-500";
+
+      function fmt(tpl, vals) {
+        return String(tpl).replace(/\{(\w+)\}/g, (_, k) => (vals[k] != null ? vals[k] : ""));
+      }
+
+      function build(container) {
+        const key = "thresherr.pagesize." + (container.dataset.pageKey || "default");
+        let size = localStorage.getItem(key);
+        if (size !== "all") {
+          const n = parseInt(size, 10);
+          size = SIZES.includes(n) ? String(n) : (container.dataset.defaultSize || "20");
+        }
+        let page = 1;
+        let rows = [];
+
+        const bar = document.createElement("div");
+        bar.className = "pg-bar flex flex-wrap items-center gap-2 px-3 py-2 text-xs text-slate-500 border-t border-slate-700";
+        if (container.classList.contains("grid")) bar.classList.add("col-span-full");
+
+        const counter = document.createElement("span");
+        counter.className = "font-mono text-slate-300 mr-auto";
+
+        const jump = document.createElement("input");
+        jump.type = "number";
+        jump.min = "1";
+        jump.className = "px-1.5 py-0.5 rounded border border-slate-700 bg-slate-800 text-slate-200 text-center focus:outline-none focus:border-amber-500";
+        jump.style.width = "3.5rem";
+        jump.title = L().jump;
+        jump.setAttribute("aria-label", L().jump);
+
+        const prev = document.createElement("button");
+        prev.type = "button";
+        prev.className = btnClass;
+        prev.textContent = "\u2039";
+        prev.title = L().prev;
+        prev.setAttribute("aria-label", L().prev);
+
+        const info = document.createElement("span");
+        info.className = "text-slate-400 whitespace-nowrap";
+
+        const next = document.createElement("button");
+        next.type = "button";
+        next.className = btnClass;
+        next.textContent = "\u203a";
+        next.title = L().next;
+        next.setAttribute("aria-label", L().next);
+
+        const sel = document.createElement("select");
+        sel.className = selClass;
+        sel.title = L().perPage;
+        SIZES.forEach((n) => {
+          const o = document.createElement("option");
+          o.value = String(n);
+          o.textContent = String(n);
+          sel.appendChild(o);
+        });
+        const oAll = document.createElement("option");
+        oAll.value = "all";
+        oAll.textContent = L().all;
+        sel.appendChild(oAll);
+        sel.value = size;
+
+        const selWrap = document.createElement("label");
+        selWrap.className = "flex items-center gap-1.5 whitespace-nowrap";
+        selWrap.append(document.createTextNode(L().perPage), sel);
+
+        bar.append(counter, jump, prev, info, next, selWrap);
+        container.appendChild(bar);
+
+        function render() {
+          rows = Array.from(container.querySelectorAll("[data-page-row]"));
+          const total = rows.length;
+          const per = size === "all" ? Math.max(total, 1) : parseInt(size, 10);
+          const pages = Math.max(1, Math.ceil(total / per));
+          if (page > pages) page = pages;
+          if (page < 1) page = 1;
+          const start = (page - 1) * per;
+          const end = Math.min(start + per, total);
+          rows.forEach((r, i) => {
+            r.style.display = (i >= start && i < end) ? "" : "none";
+          });
+          counter.textContent = (total ? end - start : 0) + "/" + total;
+          info.textContent = fmt(L().pageOf, { page: page, total: pages });
+          jump.value = page;
+          jump.max = pages;
+          prev.disabled = page <= 1;
+          next.disabled = page >= pages;
+          bar.style.display = total ? "flex" : "none";
+        }
+
+        prev.addEventListener("click", () => { if (page > 1) { page -= 1; render(); } });
+        next.addEventListener("click", () => { page += 1; render(); });
+        jump.addEventListener("change", () => {
+          const p = parseInt(jump.value, 10);
+          if (isNaN(p)) { jump.value = page; return; }
+          page = p;
+          render();
+        });
+        sel.addEventListener("change", () => {
+          size = sel.value;
+          try { localStorage.setItem(key, size); } catch (e) {}
+          page = 1;
+          render();
+        });
+
+        container.__pgApi = { refresh: () => { page = 1; render(); }, render: render };
+        render();
+      }
+
+      function initAll(root) {
+        (root || document).querySelectorAll("[data-paginate]").forEach((c) => {
+          if (!c.__pgApi) build(c);
+        });
+      }
+
+      window.thresherrPaginate = { init: initAll };
+      document.addEventListener("DOMContentLoaded", () => initAll(document));
+      // An HTMX search swap replaces the rows; re-paginate from page 1.
+      document.addEventListener("htmx:afterSwap", (e) => {
+        const t = e.target;
+        const c = (t && t.closest) ? t.closest("[data-paginate]") : null;
+        if (c && c.__pgApi) c.__pgApi.refresh();
+        else initAll(document);
+      });
+    })();
+  </script>
 </body>
 
 </html>
