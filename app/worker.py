@@ -1045,9 +1045,15 @@ def _video_encoder_args(video_plan: dict) -> list[str]:
         filters.append(f"scale=-2:{int(scale_h)}")
 
     if video_plan.get("hdr"):
-        # Native tonemap (no zscale in this build): 10-bit -> tone map -> 8-bit
-        filters.append("format=yuv420p10le")
-        filters.append("tonemap=hable:desat=0")
+        # HDR (PQ/HLG) -> SDR. The tonemap filter expects LINEAR light, so the
+        # PQ signal must be linearised with zscale first; feeding PQ straight
+        # into tonemap is what darkened every HDR transcode. The old
+        # "no zscale in this build" note was wrong: zscale IS in the image.
+        filters.append("zscale=t=linear:npl=100")
+        filters.append("format=gbrpf32le")
+        filters.append("zscale=p=bt709")
+        filters.append("tonemap=tonemap=hable:desat=0")
+        filters.append("zscale=t=bt709:m=bt709:r=tv")
         filters.append("format=yuv420p")
         args += [
             "-color_primaries", "bt709",
