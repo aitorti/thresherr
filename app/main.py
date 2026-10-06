@@ -577,6 +577,9 @@ def compute_global_stats(db: Session) -> dict:
         "processed_final_gb": round(total_done_final / (1024**3), 2),
         "savings_gb": round(savings / (1024**3), 2),
         "savings_pct": round(savings_pct, 1),
+        # What the library occupies now: every monitored byte minus what
+        # the completed re-encodes saved. From raw byte totals, rounded once.
+        "after_gb": round((total_orig - savings) / (1024**3), 2),
     }
 
 

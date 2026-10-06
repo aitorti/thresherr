@@ -20,6 +20,7 @@
   "stats.total_monitored": "Total supervisado",
   "stats.before": "Antes del procesado",
   "stats.after": "Después del procesado",
+  "stats.now": "Ahora (tras procesar)",
   "stats.total_savings": "Ahorro total",
   "flash.und_blocked": "⚠️ Bloqueado: pistas con idioma desconocido (und). Usa 🛠️ para asignar idiomas y desbloquear.",
   "flash.profile_ok": "Este archivo ya cumple el perfil — no necesita procesarse.",

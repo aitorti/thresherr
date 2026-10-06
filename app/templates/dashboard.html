@@ -29,7 +29,7 @@
 {# ------------------------------------------------------------------ #}
 {# Savings summary cards (*arr style, updated by polling)             #}
 {# ------------------------------------------------------------------ #}
-<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
   {# Total monitored #}
   <div class="rounded-xl border border-slate-700 bg-slate-900 p-4 flex items-center gap-3">
     <div class="w-10 h-10 shrink-0 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-400">
@@ -41,25 +41,14 @@
     </div>
   </div>
 
-  {# Before processing #}
-  <div class="rounded-xl border border-slate-700 bg-slate-900 p-4 flex items-center gap-3">
-    <div class="w-10 h-10 shrink-0 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-400">
-      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" y1="16" x2="6.01" y2="16"/><line x1="10" y1="16" x2="10.01" y2="16"/></svg>
-    </div>
-    <div class="min-w-0">
-      <div class="text-[10px] font-bold uppercase tracking-widest text-slate-500 truncate">{{ t('stats.before') }}</div>
-      <div class="text-xl font-extrabold text-slate-100" id="stats-processed-orig">{{ processed_orig_gb }} GB</div>
-    </div>
-  </div>
-
-  {# After processing #}
+  {# Now - what the library occupies after processing (Total - Savings) #}
   <div class="rounded-xl border border-slate-700 bg-slate-900 p-4 flex items-center gap-3">
     <div class="w-10 h-10 shrink-0 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center text-green-400">
       <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
     </div>
     <div class="min-w-0">
-      <div class="text-[10px] font-bold uppercase tracking-widest text-slate-500 truncate">{{ t('stats.after') }}</div>
-      <div class="text-xl font-extrabold text-slate-100" id="stats-processed-final">{{ processed_final_gb }} GB</div>
+      <div class="text-[10px] font-bold uppercase tracking-widest text-slate-500 truncate">{{ t('stats.now') }}</div>
+      <div class="text-xl font-extrabold text-slate-100" id="stats-after-gb">{{ after_gb }} GB</div>
     </div>
   </div>
 
@@ -582,8 +571,7 @@
         const stats = await response.json();
 
         document.getElementById("stats-total-gb").textContent = `${stats.total_gb} GB`;
-        document.getElementById("stats-processed-orig").textContent = `${stats.processed_orig_gb} GB`;
-        document.getElementById("stats-processed-final").textContent = `${stats.processed_final_gb} GB`;
+        document.getElementById("stats-after-gb").textContent = `${stats.after_gb} GB`;
         document.getElementById("stats-savings-gb").textContent = `${stats.savings_gb} GB`;
         document.getElementById("stats-savings-pct").textContent = `(${stats.savings_pct}%)`;
       } catch (err) {

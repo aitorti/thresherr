@@ -20,6 +20,7 @@
   "stats.total_monitored": "Total Monitored",
   "stats.before": "Before Processing",
   "stats.after": "After Processing",
+  "stats.now": "Now (after processing)",
   "stats.total_savings": "Total Savings",
   "flash.und_blocked": "⚠️ Blocked: streams with unknown language (und). Use 🛠️ to assign languages and unblock.",
   "flash.profile_ok": "This file already matches the profile — no processing needed.",
