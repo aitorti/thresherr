@@ -109,7 +109,6 @@
             const parts = [];
             if (p.pct != null) parts.push(`${Math.round(p.pct)}%`);
             if (p.eta_s != null) parts.push(I18N.eta.replace("{eta}", fmtEta(p.eta_s)));
-            if (p.speed) parts.push(I18N.speed.replace("{speed}", Number(p.speed).toFixed(2)));
             label.textContent = parts.length ? parts.join(" · ") : I18N.preparing;
           }
         });
