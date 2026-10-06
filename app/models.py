@@ -188,6 +188,18 @@ class MediaFile(Base):
 
 
 # --------------------
+# Live encode progress (processing rows only, UI polling)
+# Written by the worker every ~1s while ffmpeg runs; cleared as soon as the
+# job finishes or fails. Only meaningful while status == 'processing'.
+# --------------------
+    progress_pct = Column(Float, nullable=True)          # 0..100
+    progress_speed = Column(Float, nullable=True)        # ffmpeg speed (x realtime)
+    progress_eta_s = Column(Integer, nullable=True)      # seconds remaining
+    progress_fps = Column(Float, nullable=True)          # current encoding fps
+    progress_updated_at = Column(DateTime, nullable=True)
+
+
+# --------------------
 # Logs (*arr-style, System -> Logs UI)
 # --------------------
 class Log(Base):

@@ -445,5 +445,10 @@
   "page.prev": "Anterior",
   "page.next": "Siguiente",
   "page.page_of": "Página {page} de {total}",
-  "page.jump": "Ir a página"
+  "page.jump": "Ir a página",
+  "dash.col.progress": "Progreso",
+  "queue.col.progress": "Progreso",
+  "progress.eta": "restante {eta}",
+  "progress.speed": "{speed}x",
+  "progress.preparing": "preparando…"
 }

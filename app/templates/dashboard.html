@@ -167,6 +167,7 @@
           <th class="px-4 py-3 font-bold whitespace-nowrap">{{ t('dash.col.audio') }}</th>
           <th class="px-4 py-3 font-bold whitespace-nowrap">{{ t('dash.col.subtitles') }}</th>
           <th class="px-4 py-3 font-bold text-right whitespace-nowrap">{{ t('dash.col.processed') }}</th>
+          <th class="px-4 py-3 font-bold whitespace-nowrap">{{ t('dash.col.progress') }}</th>
           <th class="px-4 py-3 font-bold text-center whitespace-nowrap">{{ t('dash.col.actions') }}</th>
           <th class="px-4 py-3 font-bold text-center whitespace-nowrap">{{ t('dash.col.status') }}</th>
         </tr>
@@ -203,11 +204,21 @@
               <span class="text-green-400">{{ (file.size_final / 1048576)|round(0)|int }} MB</span>
             {% else %}<span class="text-slate-600">—</span>{% endif %}
           </td>
+          <td class="px-4 py-3 min-w-[180px]">
+            <div data-role="progress" data-media-id="{{ file.id }}" class="{% if file.status != 'processing' %}hidden{% endif %}">
+              <div class="h-1.5 w-full bg-slate-700 rounded-full overflow-hidden">
+                <div class="progress-fill h-full bg-blue-500 rounded-full transition-all duration-500" style="width: {{ ((file.progress_pct or 0)|round(0)|int) if file.status == 'processing' else 0 }}%"></div>
+              </div>
+              <div class="progress-label text-[10px] text-slate-400 font-mono mt-0.5">
+                {% if file.status == 'processing' and file.progress_pct is not none %}{{ file.progress_pct|round(0)|int }}%{% else %}—{% endif %}
+              </div>
+            </div>
+          </td>
           <td class="px-4 py-3 text-center" data-role="actions">{{ primary_actions(file) }}</td>
           <td class="px-4 py-3 text-center" data-role="status" data-current-status="{{ file.status }}">{{ status_badge(file) }}</td>
         </tr>
         {% else %}
-        <tr><td colspan="10" class="py-10 text-center text-sm text-slate-500">{{ t('dash.empty') }}</td></tr>
+        <tr><td colspan="11" class="py-10 text-center text-sm text-slate-500">{{ t('dash.empty') }}</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -238,6 +249,14 @@
       <div class="text-[10px] text-slate-500 truncate" title="{{ file.subtitle_languages or '' }}">{{ t('dash.col.subtitles') }}: <span data-field="subtitle_languages">
         {%- for lang in file.subtitle_languages_list -%}<span{% if lang in file.subtitle_override_langs %} class="text-amber-400 font-bold" title="{{ t('dash.override_title') }}"{% endif %}>{{ lang }}</span>{% if not loop.last %}, {% endif %}{%- endfor -%}
       </span></div>
+      <div data-role="progress" data-media-id="{{ file.id }}" class="{% if file.status != 'processing' %}hidden{% endif %}">
+        <div class="h-1 w-full bg-slate-700 rounded-full overflow-hidden">
+          <div class="progress-fill h-full bg-blue-500 rounded-full transition-all duration-500" style="width: {{ ((file.progress_pct or 0)|round(0)|int) if file.status == 'processing' else 0 }}%"></div>
+        </div>
+        <div class="progress-label text-[9px] text-slate-400 font-mono mt-0.5">
+          {% if file.status == 'processing' and file.progress_pct is not none %}{{ file.progress_pct|round(0)|int }}%{% else %}—{% endif %}
+        </div>
+      </div>
       <div class="mt-auto pt-1 flex items-center justify-between gap-1">
         <div data-role="status" data-current-status="{{ file.status }}">{{ status_badge(file) }}</div>
         <div data-role="actions">{{ primary_actions(file) }}</div>
@@ -272,6 +291,14 @@
       <div class="text-[10px] text-slate-500 mt-0.5 font-mono">
         {{ file.library.name if file.library else '—' }} · {{ (file.size_original / 1048576)|round(0)|int if file.size_original is not none else '—' }} MB
         {% if file.status == 'completed' and file.size_final is not none %} → {{ (file.size_final / 1048576)|round(0)|int }} MB{% endif %}
+      </div>
+      <div data-role="progress" data-media-id="{{ file.id }}" class="mt-1 {% if file.status != 'processing' %}hidden{% endif %}">
+        <div class="h-1 w-full bg-slate-700 rounded-full overflow-hidden">
+          <div class="progress-fill h-full bg-blue-500 rounded-full transition-all duration-500" style="width: {{ ((file.progress_pct or 0)|round(0)|int) if file.status == 'processing' else 0 }}%"></div>
+        </div>
+        <div class="progress-label text-[9px] text-slate-400 font-mono mt-0.5">
+          {% if file.status == 'processing' and file.progress_pct is not none %}{{ file.progress_pct|round(0)|int }}%{% else %}—{% endif %}
+        </div>
       </div>
     </div>
     <div class="flex flex-col items-end justify-between gap-2 shrink-0">
@@ -407,6 +434,9 @@
       sourceChangedTitle: {{ t('dash.source_changed_title')|tojson }},
       unreadableBadge: {{ t('dash.unreadable_badge')|tojson }},
       unreadableTitle: {{ t('dash.unreadable_title')|tojson }},
+      progressEta: {{ t('progress.eta')|tojson }},
+      progressSpeed: {{ t('progress.speed')|tojson }},
+      progressPreparing: {{ t('progress.preparing')|tojson }},
     };
 
     const SVG = {
@@ -664,7 +694,51 @@
       }
     }
 
+    // ---- Live encode progress (processing rows) ----
+    function fmtEta(seconds) {
+      const s = Math.max(0, Math.round(seconds));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const sec = s % 60;
+      const pad = (n) => String(n).padStart(2, "0");
+      return h > 0 ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`;
+    }
+
+    async function pollProgress() {
+      try {
+        const response = await fetch("/api/queue/progress");
+        if (!response.ok) return;
+        const rows = await response.json();
+        const active = new Set();
+        rows.forEach((p) => {
+          active.add(String(p.id));
+          const box = document.querySelector(`[data-role="progress"][data-media-id="${p.id}"]`);
+          if (!box) return;
+          box.classList.remove("hidden");
+          const fill = box.querySelector(".progress-fill");
+          const label = box.querySelector(".progress-label");
+          if (fill && p.pct != null) {
+            fill.style.width = `${Math.max(0, Math.min(100, p.pct))}%`;
+          }
+          if (label) {
+            const parts = [];
+            if (p.pct != null) parts.push(`${Math.round(p.pct)}%`);
+            if (p.eta_s != null) parts.push(I18N.progressEta.replace("{eta}", fmtEta(p.eta_s)));
+            if (p.speed) parts.push(I18N.progressSpeed.replace("{speed}", Number(p.speed).toFixed(2)));
+            label.textContent = parts.length ? parts.join(" · ") : I18N.progressPreparing;
+          }
+        });
+        document.querySelectorAll('[data-role="progress"]').forEach((box) => {
+          if (!active.has(String(box.dataset.mediaId))) box.classList.add("hidden");
+        });
+      } catch (err) {
+        console.error("Progress polling error:", err);
+      }
+    }
+
     setInterval(() => { pollStatuses(); updateGlobalStats(); }, POLL_INTERVAL_MS);
+    pollProgress();
+    setInterval(pollProgress, 2000);
 
     // Refresh already-completed rows on load: corrects stale data from
     // previous sessions (e.g. files that completed before this page was

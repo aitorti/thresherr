@@ -1783,6 +1783,31 @@ async def get_dashboard_stats(db: Session = Depends(get_db)):
     Returns global storage statistics as JSON.
     """
     return compute_global_stats(db)
+
+
+@app.get("/api/queue/progress")
+def get_queue_progress(db: Session = Depends(get_db)):
+    """
+    Live encode progress for files currently in 'processing'.
+
+    Polled by the dashboard and the queue UI (~2s) to draw the progress bars:
+    percentage, ETA (seconds), ffmpeg speed (x realtime) and current fps.
+    """
+    rows = (
+        db.query(models.MediaFile)
+        .filter(models.MediaFile.status == "processing")
+        .all()
+    )
+    return [
+        {
+            "id": mf.id,
+            "pct": mf.progress_pct,
+            "eta_s": mf.progress_eta_s,
+            "speed": mf.progress_speed,
+            "fps": mf.progress_fps,
+        }
+        for mf in rows
+    ]
     
 # ---------------------------------------------------------
 # FILE SYSTEM BROWSING (DOCKER CONTAINER ONLY)

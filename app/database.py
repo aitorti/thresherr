@@ -134,6 +134,20 @@ def _ensure_schema_columns() -> None:
                 )
                 con.commit()
                 print("[database] added column media_files.disk_ino")
+            # Live encode progress (UI polling while a job is 'processing').
+            for _col, _type in (
+                ("progress_pct", "FLOAT"),
+                ("progress_speed", "FLOAT"),
+                ("progress_eta_s", "INTEGER"),
+                ("progress_fps", "FLOAT"),
+                ("progress_updated_at", "DATETIME"),
+            ):
+                if cols and _col not in cols:
+                    con.execute(
+                        f"ALTER TABLE media_files ADD COLUMN {_col} {_type}"
+                    )
+                    con.commit()
+                    print(f"[database] added column media_files.{_col}")
             lcols = [
                 r[1] for r in con.execute("PRAGMA table_info(libraries)")
             ]

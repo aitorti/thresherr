@@ -37,6 +37,7 @@
         <tr class="bg-slate-800/80 text-[10px] uppercase tracking-widest text-slate-400">
           <th class="py-2 px-3 font-bold">{{ t('queue.col.file') }}</th>
           <th class="py-2 px-3 font-bold">{{ t('dash.col.library') }}</th>
+          <th class="py-2 px-3 font-bold">{{ t('queue.col.progress') }}</th>
           <th class="py-2 px-3 font-bold text-center">{{ t('dash.col.status') }}</th>
           <th class="py-2 px-3 font-bold text-center">{{ t('dash.col.actions') }}</th>
         </tr>
@@ -48,16 +49,80 @@
             {{ file.file_name }}
           </td>
           <td class="py-2 px-3 text-xs text-slate-500 whitespace-nowrap">{{ file.library.name if file.library else '—' }}</td>
+          <td class="py-2 px-3 min-w-[180px]">
+            <div data-role="progress" data-media-id="{{ file.id }}" class="{% if file.status != 'processing' %}hidden{% endif %}">
+              <div class="h-1.5 w-full bg-slate-700 rounded-full overflow-hidden">
+                <div class="progress-fill h-full bg-blue-500 rounded-full transition-all duration-500" style="width: {{ ((file.progress_pct or 0)|round(0)|int) if file.status == 'processing' else 0 }}%"></div>
+              </div>
+              <div class="progress-label text-[10px] text-slate-400 font-mono mt-0.5">
+                {% if file.status == 'processing' and file.progress_pct is not none %}{{ file.progress_pct|round(0)|int }}%{% else %}—{% endif %}
+              </div>
+            </div>
+          </td>
           <td class="py-2 px-3 text-center whitespace-nowrap">{{ status_badge(file) }}</td>
           <td class="py-2 px-3 text-center whitespace-nowrap">{{ primary_actions(file) }}</td>
         </tr>
         {% else %}
         <tr>
-          <td colspan="4" class="py-10 text-center text-sm text-slate-500">{{ t('queue.empty') }}</td>
+          <td colspan="5" class="py-10 text-center text-sm text-slate-500">{{ t('queue.empty') }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
 </div>
+
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    const I18N = {
+      eta: {{ t('progress.eta')|tojson }},
+      speed: {{ t('progress.speed')|tojson }},
+      preparing: {{ t('progress.preparing')|tojson }},
+    };
+
+    function fmtEta(seconds) {
+      const s = Math.max(0, Math.round(seconds));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const sec = s % 60;
+      const pad = (n) => String(n).padStart(2, "0");
+      return h > 0 ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`;
+    }
+
+    async function pollProgress() {
+      try {
+        const response = await fetch("/api/queue/progress");
+        if (!response.ok) return;
+        const rows = await response.json();
+        const active = new Set();
+        rows.forEach((p) => {
+          active.add(String(p.id));
+          const box = document.querySelector(`[data-role="progress"][data-media-id="${p.id}"]`);
+          if (!box) return;
+          box.classList.remove("hidden");
+          const fill = box.querySelector(".progress-fill");
+          const label = box.querySelector(".progress-label");
+          if (fill && p.pct != null) {
+            fill.style.width = `${Math.max(0, Math.min(100, p.pct))}%`;
+          }
+          if (label) {
+            const parts = [];
+            if (p.pct != null) parts.push(`${Math.round(p.pct)}%`);
+            if (p.eta_s != null) parts.push(I18N.eta.replace("{eta}", fmtEta(p.eta_s)));
+            if (p.speed) parts.push(I18N.speed.replace("{speed}", Number(p.speed).toFixed(2)));
+            label.textContent = parts.length ? parts.join(" · ") : I18N.preparing;
+          }
+        });
+        document.querySelectorAll('[data-role="progress"]').forEach((box) => {
+          if (!active.has(String(box.dataset.mediaId))) box.classList.add("hidden");
+        });
+      } catch (err) {
+        console.error("Progress polling error:", err);
+      }
+    }
+
+    pollProgress();
+    setInterval(pollProgress, 2000);
+  });
+</script>
 {% endblock %}

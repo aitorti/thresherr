@@ -3,6 +3,7 @@ import time
 import json
 import subprocess
 import shutil
+import threading
 import models
 
 from datetime import datetime, timedelta, timezone
@@ -80,6 +81,54 @@ def _utcnow() -> datetime:
     Replacement for deprecated datetime.utcnow().
     """
     return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+# -------------------------------------------------
+# Live encode progress (dashboard / queue UI)
+# -------------------------------------------------
+
+def _set_job_progress(job, pct, speed, eta_s, fps) -> None:
+    """Persist live encode progress on a media_files row."""
+    job.progress_pct = pct
+    job.progress_speed = speed
+    job.progress_eta_s = eta_s
+    job.progress_fps = fps
+    job.progress_updated_at = _utcnow()
+
+
+def _clear_job_progress(job) -> None:
+    """Wipe live progress once the job is no longer encoding."""
+    job.progress_pct = None
+    job.progress_speed = None
+    job.progress_eta_s = None
+    job.progress_fps = None
+    job.progress_updated_at = None
+
+
+def make_progress_callback(db: Session, job, throttle_seconds: float = 1.0):
+    """Progress callback for execute_job_plan: persist at most ~1/s.
+
+    The final update (pct >= 100, or an unknown pct) is always written so the
+    bar reaches 100%. A DB hiccup is logged and rolled back, never raised: it
+    must not kill a running encode.
+    """
+    state = {"last": 0.0}
+
+    def _cb(pct, speed, eta_s, fps) -> None:
+        now = time.monotonic()
+        if pct is not None and pct < 100 and now - state["last"] < throttle_seconds:
+            return
+        state["last"] = now
+        _set_job_progress(job, pct, speed, eta_s, fps)
+        try:
+            db.commit()
+        except Exception as exc:  # pragma: no cover - defensive
+            db.rollback()
+            logger.warning(
+                "could not persist progress for id=%s: %s", job.id, exc
+            )
+
+    return _cb
 
 
 # -------------------------------------------------
@@ -219,6 +268,7 @@ def requeue_stale_processing(db: Session) -> int:
         job.verification_result = None
         job.last_error = None
         job.warnings = None
+        _clear_job_progress(job)
         logger.warning("Re-queued stale job id=%s (%s)", job.id, job.file_name)
 
     if stale_jobs:
@@ -1142,7 +1192,81 @@ def _video_encoder_args(video_plan: dict) -> list[str]:
     return args
 
 
-def execute_job_plan(job_plan: dict, input_path: str, temp_dir: str) -> str:
+def _parse_ffmpeg_clock(value: str):
+    """Parse ffmpeg's 'HH:MM:SS.ffffff' clock into seconds (None if bad)."""
+    try:
+        hours, minutes, seconds = value.split(":")
+        return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+    except Exception:
+        return None
+
+
+def _run_ffmpeg_with_progress(cmd: list, total_duration, progress_cb) -> None:
+    """Run the (single) ffmpeg command, streaming '-progress' blocks.
+
+    stderr is drained on a daemon thread so a chatty ffmpeg can never fill the
+    pipe and deadlock the encode. Raises RuntimeError on a non-zero exit,
+    exactly like the plain subprocess.run path it replaces.
+    """
+    proc = subprocess.Popen(
+        cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+    )
+
+    stderr_chunks: list = []
+
+    def _drain_stderr():
+        try:
+            for line in proc.stderr:
+                stderr_chunks.append(line)
+        except Exception:
+            pass
+
+    drain = threading.Thread(target=_drain_stderr, daemon=True)
+    drain.start()
+
+    out_time = None
+    speed = None
+    fps = None
+    try:
+        for raw in proc.stdout:
+            line = raw.strip()
+            if not line or "=" not in line:
+                continue
+            key, _, value = line.partition("=")
+            if key == "out_time":
+                parsed = _parse_ffmpeg_clock(value)
+                if parsed is not None:
+                    out_time = parsed
+            elif key == "speed":
+                speed = _safe_float(value.rstrip("x"))
+            elif key == "fps":
+                fps = _safe_float(value)
+            elif key == "progress":
+                pct = None
+                eta_s = None
+                if total_duration and total_duration > 0 and out_time is not None:
+                    pct = max(0.0, min(100.0, out_time / total_duration * 100.0))
+                    if speed and speed > 0:
+                        eta_s = int(max(0.0, (total_duration - out_time) / speed))
+                progress_cb(pct, speed, eta_s, fps)
+    finally:
+        proc.wait()
+        drain.join(timeout=5)
+        try:
+            proc.stdout.close()
+        except Exception:
+            pass
+        try:
+            proc.stderr.close()
+        except Exception:
+            pass
+
+    if proc.returncode != 0:
+        raise RuntimeError("ffmpeg failed: " + "".join(stderr_chunks).strip())
+
+
+def execute_job_plan(job_plan: dict, input_path: str, temp_dir: str,
+                     progress_cb=None, total_duration=None) -> str:
     """
     Execute a real ffmpeg command based on job_plan (video + audio + subs).
 
@@ -1164,6 +1288,12 @@ def execute_job_plan(job_plan: dict, input_path: str, temp_dir: str) -> str:
     ext = os.path.splitext(input_path)[1].lower()
 
     cmd = ["ffmpeg", "-y"]
+
+    # Live progress: '-progress pipe:1' streams key=value blocks (out_time,
+    # speed, fps) to stdout, capped at ~1 update/second by '-stats_period 1'.
+    # '-nostats' drops ffmpeg's own stderr stats line (the callback replaces it).
+    if progress_cb is not None:
+        cmd += ["-progress", "pipe:1", "-stats_period", "1", "-nostats"]
 
     # AVI files often lack proper PTS/DTS -> generate them
     if ext == ".avi":
@@ -1277,11 +1407,15 @@ def execute_job_plan(job_plan: dict, input_path: str, temp_dir: str) -> str:
     # Debug: log full command
     logger.debug("ffmpeg cmd: %s", " ".join(cmd))
 
-    # Run ffmpeg
-    result = subprocess.run(cmd, capture_output=True, text=True)
-    if result.returncode != 0:
-        raise RuntimeError(f"ffmpeg failed: {result.stderr.strip()}")
+    # Run ffmpeg: with a progress callback the single ffmpeg run streams
+    # '-progress' blocks; without one, keep the plain capture path.
+    if progress_cb is None:
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        if result.returncode != 0:
+            raise RuntimeError(f"ffmpeg failed: {result.stderr.strip()}")
+        return output_path
 
+    _run_ffmpeg_with_progress(cmd, total_duration, progress_cb)
     return output_path
 
 # -------------------------------------------------
@@ -1741,6 +1875,190 @@ def _fire_job_event(db, job) -> None:
 # Main worker loop
 # -------------------------------------------------
 
+def process_job(db: Session, job: models.MediaFile) -> None:
+    """Run one claimed job to completion (success or failure).
+
+    Owns the whole per-job lifecycle: inspection, plan, the single ffmpeg run
+    (streaming live progress to the row), verification, output replacement and
+    the final status/event. Never raises: a failure marks the job as failed.
+    """
+    try:
+        logger.info("Processing media_file id=%s (%s)", job.id, job.file_name)
+
+        profile = job.library.profile
+
+        inspection = inspect_file(job)
+
+        # Temporally
+        logger.debug(
+            "inspect: container=%s audio=%s subs=%s",
+            inspection.get("container"),
+            len(inspection.get("audio_streams", [])),
+            len(inspection.get("subtitle_streams", [])),
+        )
+        #############
+
+        job_plan = build_job_plan(job, profile, inspection)
+        job.job_plan = json.dumps(job_plan, indent=2)
+        db.commit()
+
+        # Live progress: the single ffmpeg run streams '-progress' blocks and
+        # the callback persists %/speed/ETA/fps to this row at most ~1/s.
+        total_duration = _safe_float((job_plan.get("input") or {}).get("duration"))
+        temp_output = execute_job_plan(
+            job_plan,
+            input_path=job.full_path,
+            temp_dir=job.library.temp_path,
+            progress_cb=make_progress_callback(db, job),
+            total_duration=total_duration,
+        )
+
+        # Temporally
+        logger.debug(
+            "audio plan: %s",
+            [(s["index"], s["action"], s["language"], s["codec"], s.get("target_codec")) for s in job_plan["audio"]["streams"]],
+        )
+
+        logger.debug(
+            "subtitle plan: %s",
+            [(s["index"], s["action"], s["language"], s["codec"], s.get("sub_type") or "full", "DEFAULT" if s.get("set_default") else "") for s in job_plan["subtitles"]["streams"]],
+        )
+        #############
+
+        verification = verify_result(temp_output, job_plan)
+
+        logger.info("verification: %s", verification)
+
+        job.verification_result = verification
+
+        if verification == "ok":
+            # Output container comes from the profile
+            container_ext = compat.CONTAINER_EXT.get(
+                job_plan.get("container") or "mkv", ".mkv"
+            )
+            directory = os.path.dirname(job.full_path)
+
+            # Naming is decided PER LIBRARY (see naming_output_name): *arr
+            # mode corrects the tokens of the name it found; template mode
+            # rebuilds it from the settings with the measured values.
+            final_path = None
+            base_name = os.path.basename(job.full_path)
+            naming_enabled, naming_template = _naming_config(db)
+            new_name = naming_output_name(
+                job, job_plan, inspection, naming_enabled, naming_template
+            )
+            if new_name:
+                final_path = naming.unique_dest_path(directory, new_name)
+                logger.info(
+                    "Output named: %s -> %s",
+                    base_name,
+                    os.path.basename(final_path),
+                )
+
+            if final_path is None:
+                # Keep the original stem and switch to the container ext
+                stem = os.path.splitext(os.path.basename(job.full_path))[0]
+                candidate = os.path.join(directory, f"{stem}{container_ext}")
+                if os.path.abspath(candidate) == os.path.abspath(job.full_path):
+                    final_path = job.full_path
+                else:
+                    final_path = naming.unique_dest_path(directory, f"{stem}{container_ext}")
+                    logger.info(
+                        "Output container: %s -> %s",
+                        os.path.basename(job.full_path),
+                        os.path.basename(final_path),
+                    )
+
+            # Recycle bin: park the ORIGINAL file before it gets replaced
+            recycle_enabled, recycle_path, _ = tasks.recycle_config(db)
+            if recycle_enabled and recycle_path:
+                try:
+                    parked = move_to_recycle_bin(job.full_path, recycle_path)
+                    logger.info(
+                        "Original moved to recycle bin: %s",
+                        os.path.basename(parked),
+                    )
+                except Exception as exc:
+                    # Never lose the original: fail the job instead
+                    raise RuntimeError(
+                        f"could not move original to recycle bin: {exc}"
+                    ) from exc
+
+            safe_replace_cross_fs(job.full_path, temp_output, dest_path=final_path)
+
+            # When the output path differs from the original (new
+            # container/name) and the original was NOT recycled, remove
+            # it so no duplicate is left behind.
+            if final_path != job.full_path:
+                try:
+                    if os.path.exists(job.full_path):
+                        os.remove(job.full_path)
+                except OSError as exc:
+                    logger.warning(
+                        "Could not remove superseded original %s: %s",
+                        job.full_path,
+                        exc,
+                    )
+
+            # Re-scan final file for UI metadata
+            final_meta = get_video_metadata(final_path)
+            job.video_codec = final_meta.get("video_codec")
+            job.resolution = final_meta.get("resolution")
+            job.video_bitrate = final_meta.get("video_bitrate")
+            job.audio_codec = final_meta.get("audio_codec")
+            job.audio_languages = final_meta.get("audio_languages")
+            job.subtitle_codec = final_meta.get("subtitle_codec")
+            job.subtitle_languages = final_meta.get("subtitle_languages")
+
+            job.full_path = final_path
+            job.file_name = os.path.basename(final_path)
+            # Card rebuilt from the final file: stamp the current version.
+            job.summary_version = SUMMARY_VERSION
+            job.status = "completed"
+            _final_stat = os.stat(final_path)
+            job.size_final = _final_stat.st_size
+            # Reference mtime for the NEXT scan: without it, every scan
+            # would see the freshly written output as a "replaced" file.
+            job.observed_mtime = _final_stat.st_mtime
+            # Manual language overrides are processing instructions:
+            # once applied, they are consumed. The final file carries
+            # its real languages, so stale overrides would block the
+            # profile-compliance check (and the amber highlight).
+            job.stream_overrides = None
+        else:
+            job.status = "failed"
+            job.last_error = verification
+            # Do not leave the non-compliant temp output behind
+            remove_temp_output(job)
+
+        # The encode is over: live progress must not outlive the job (both
+        # the success and the verification-failure path land here).
+        _clear_job_progress(job)
+
+        job.finished_at = _utcnow()
+        db.commit()
+
+        logger.info("Finished media_file id=%s status=%s", job.id, job.status)
+        _fire_job_event(db, job)
+
+    except Exception as exc:
+        db.rollback()
+        try:
+            job.status = "failed"
+            job.last_error = f"worker exception: {exc}"
+            job.finished_at = _utcnow()
+            _clear_job_progress(job)
+            db.commit()
+            remove_temp_output(job)
+            logger.error("Marked job id=%s as failed: %s", job.id, exc)
+        except Exception as inner:
+            db.rollback()
+            logger.error("Could not mark job id=%s as failed: %s", job.id, inner)
+        if job.status == "failed":
+            _fire_job_event(db, job)
+        logger.exception("Unhandled worker error: %s", exc)
+
+
 def run_worker():
     setup_logging()
     logger.info("Worker starting")
@@ -1766,7 +2084,6 @@ def run_worker():
 
     while True:
         db = SessionLocal()
-        job = None
         cycle_count += 1
         try:
             # Liveness heartbeat (throttled)
@@ -1781,169 +2098,10 @@ def run_worker():
                 time.sleep(WORKER_SLEEP_SECONDS)
                 continue
 
-            logger.info("Processing media_file id=%s (%s)", job.id, job.file_name)
-
-            profile = job.library.profile
-
-            inspection = inspect_file(job)
-            
-            # Temporally
-            logger.debug(
-                "inspect: container=%s audio=%s subs=%s",
-                inspection.get("container"),
-                len(inspection.get("audio_streams", [])),
-                len(inspection.get("subtitle_streams", [])),
-            )
-            #############
-
-            job_plan = build_job_plan(job, profile, inspection)
-            job.job_plan = json.dumps(job_plan, indent=2)
-            db.commit()
-
-            
-            temp_output = execute_job_plan(job_plan, input_path=job.full_path, temp_dir=job.library.temp_path,)
-            
-            # Temporally
-            logger.debug(
-                "audio plan: %s",
-                [(s["index"], s["action"], s["language"], s["codec"], s.get("target_codec")) for s in job_plan["audio"]["streams"]],
-            )
-
-            logger.debug(
-                "subtitle plan: %s",
-                [(s["index"], s["action"], s["language"], s["codec"], s.get("sub_type") or "full", "DEFAULT" if s.get("set_default") else "") for s in job_plan["subtitles"]["streams"]],
-            )
-            #############
-
-            verification = verify_result(temp_output, job_plan)
-            
-            logger.info("verification: %s", verification)
-            
-            job.verification_result = verification
-
-            if verification == "ok":
-                # Output container comes from the profile
-                container_ext = compat.CONTAINER_EXT.get(
-                    job_plan.get("container") or "mkv", ".mkv"
-                )
-                directory = os.path.dirname(job.full_path)
-
-                # Naming is decided PER LIBRARY (see naming_output_name): *arr
-                # mode corrects the tokens of the name it found; template mode
-                # rebuilds it from the settings with the measured values.
-                final_path = None
-                base_name = os.path.basename(job.full_path)
-                naming_enabled, naming_template = _naming_config(db)
-                new_name = naming_output_name(
-                    job, job_plan, inspection, naming_enabled, naming_template
-                )
-                if new_name:
-                    final_path = naming.unique_dest_path(directory, new_name)
-                    logger.info(
-                        "Output named: %s -> %s",
-                        base_name,
-                        os.path.basename(final_path),
-                    )
-
-                if final_path is None:
-                    # Keep the original stem and switch to the container ext
-                    stem = os.path.splitext(os.path.basename(job.full_path))[0]
-                    candidate = os.path.join(directory, f"{stem}{container_ext}")
-                    if os.path.abspath(candidate) == os.path.abspath(job.full_path):
-                        final_path = job.full_path
-                    else:
-                        final_path = naming.unique_dest_path(directory, f"{stem}{container_ext}")
-                        logger.info(
-                            "Output container: %s -> %s",
-                            os.path.basename(job.full_path),
-                            os.path.basename(final_path),
-                        )
-
-                # Recycle bin: park the ORIGINAL file before it gets replaced
-                recycle_enabled, recycle_path, _ = tasks.recycle_config(db)
-                if recycle_enabled and recycle_path:
-                    try:
-                        parked = move_to_recycle_bin(job.full_path, recycle_path)
-                        logger.info(
-                            "Original moved to recycle bin: %s",
-                            os.path.basename(parked),
-                        )
-                    except Exception as exc:
-                        # Never lose the original: fail the job instead
-                        raise RuntimeError(
-                            f"could not move original to recycle bin: {exc}"
-                        ) from exc
-
-                safe_replace_cross_fs(job.full_path, temp_output, dest_path=final_path)
-
-                # When the output path differs from the original (new
-                # container/name) and the original was NOT recycled, remove
-                # it so no duplicate is left behind.
-                if final_path != job.full_path:
-                    try:
-                        if os.path.exists(job.full_path):
-                            os.remove(job.full_path)
-                    except OSError as exc:
-                        logger.warning(
-                            "Could not remove superseded original %s: %s",
-                            job.full_path,
-                            exc,
-                        )
-
-                # Re-scan final file for UI metadata
-                final_meta = get_video_metadata(final_path)
-                job.video_codec = final_meta.get("video_codec")
-                job.resolution = final_meta.get("resolution")
-                job.video_bitrate = final_meta.get("video_bitrate")
-                job.audio_codec = final_meta.get("audio_codec")
-                job.audio_languages = final_meta.get("audio_languages")
-                job.subtitle_codec = final_meta.get("subtitle_codec")
-                job.subtitle_languages = final_meta.get("subtitle_languages")
-
-                job.full_path = final_path
-                job.file_name = os.path.basename(final_path)
-                # Card rebuilt from the final file: stamp the current version.
-                job.summary_version = SUMMARY_VERSION
-                job.status = "completed"
-                _final_stat = os.stat(final_path)
-                job.size_final = _final_stat.st_size
-                # Reference mtime for the NEXT scan: without it, every scan
-                # would see the freshly written output as a "replaced" file.
-                job.observed_mtime = _final_stat.st_mtime
-                # Manual language overrides are processing instructions:
-                # once applied, they are consumed. The final file carries
-                # its real languages, so stale overrides would block the
-                # profile-compliance check (and the amber highlight).
-                job.stream_overrides = None
-            else:
-                job.status = "failed"
-                job.last_error = verification
-                # Do not leave the non-compliant temp output behind
-                remove_temp_output(job)
-
-            job.finished_at = _utcnow()
-            db.commit()
-
-            logger.info("Finished media_file id=%s status=%s", job.id, job.status)
-            _fire_job_event(db, job)
+            process_job(db, job)
 
         except Exception as exc:
             db.rollback()
-            # If a job was already claimed, mark it as failed instead of
-            # leaving it stuck in 'processing' forever.
-            if job is not None:
-                try:
-                    job.status = "failed"
-                    job.last_error = f"worker exception: {exc}"
-                    job.finished_at = _utcnow()
-                    db.commit()
-                    remove_temp_output(job)
-                    logger.error("Marked job id=%s as failed: %s", job.id, exc)
-                except Exception as inner:
-                    db.rollback()
-                    logger.error("Could not mark job id=%s as failed: %s", job.id, inner)
-            if job is not None and job.status == "failed":
-                _fire_job_event(db, job)
             logger.exception("Unhandled worker error: %s", exc)
 
         finally:
