@@ -441,6 +441,8 @@
   "integrations.assigned": "libraries assigned",
   "integrations.no_libraries": "this database has no libraries to assign to it",
   "integrations.read_only": "This environment is READ-ONLY: the sync does not write to *arr. The preview works as usual.",
+  "integrations.webhook_title": "Inbound webhook (*arr -> Thresherr)",
+  "integrations.webhook_hint": "Paste this URL into Radarr/Sonarr (Settings -> Connect -> Webhook, Rename event). When *arr renames a file, Thresherr re-links its row immediately.",
   "page.per_page": "Per page",
   "page.all": "All",
   "page.prev": "Previous",
