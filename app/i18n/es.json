@@ -441,6 +441,8 @@
   "integrations.assigned": "bibliotecas asignadas",
   "integrations.no_libraries": "esta base de datos no tiene bibliotecas que asignarle",
   "integrations.read_only": "Este entorno es de SOLO LECTURA: la sincronizacion no escribe en *arr. La previsualizacion funciona con normalidad.",
+  "integrations.webhook_title": "Webhook entrante (*arr -> Thresherr)",
+  "integrations.webhook_hint": "Pega esta URL en Radarr/Sonarr (Ajustes -> Connect -> Webhook, evento Rename). Cuando *arr renombre un fichero, Thresherr re-enlaza su ficha al instante.",
   "page.per_page": "Por página",
   "page.all": "Todos",
   "page.prev": "Anterior",
