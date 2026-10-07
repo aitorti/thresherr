@@ -22,13 +22,13 @@ Safety contract (deliberate, do not relax):
 """
 
 import hmac
-import logging
 import os
 import secrets
 
 import models
+from logging_setup import get_logger
 
-logger = logging.getLogger("arr_webhook")
+logger = get_logger("arr_webhook")
 
 TOKEN_KEY = "arr_webhook_token"
 RENAME_EVENT = "Rename"
@@ -146,26 +146,28 @@ def _apply_relink(db, media, new_path: str) -> bool:
     return True
 
 
-def _relink(db, media, previous_path: str, new_path: str) -> bool:
-    """Re-link one renamed row. True when it now points at the new path."""
+def _relink(db, media, previous_path: str, new_path: str) -> str:
+    """Re-link one renamed row. Returns "" on success, else the skip reason."""
     current = media.full_path
     candidate = os.path.join(
         os.path.dirname(current), os.path.basename(new_path)
     )
     if os.path.normpath(candidate) == os.path.normpath(current):
-        return False  # already there: idempotent no-op
+        return "already points at the new path"  # idempotent no-op
     if os.path.exists(candidate):
-        return _apply_relink(db, media, candidate)
+        _apply_relink(db, media, candidate)
+        return ""
     # The announced name is not where we expected: fall back to the file's
     # identity (dev+ino) anywhere in the row's library.
     found = _find_by_identity(media)
     if found:
-        return _apply_relink(db, media, found)
+        _apply_relink(db, media, found)
+        return ""
     logger.warning(
         "arr rename: target missing for id=%s (%s -> %s); skipped",
         media.id, previous_path, new_path,
     )
-    return False
+    return "target file not found on disk"
 
 
 def handle_rename(db, payload) -> dict:
@@ -181,7 +183,9 @@ def handle_rename(db, payload) -> dict:
 
     relinked = 0
     skipped = 0
+    skipped_details = []
     for previous_path, new_path in pairs:
+        name = os.path.basename(new_path) or os.path.basename(previous_path)
         try:
             media = _find_row(db, previous_path, new_path)
             if media is None:
@@ -190,19 +194,26 @@ def handle_rename(db, payload) -> dict:
                     previous_path, new_path,
                 )
                 skipped += 1
+                skipped_details.append(f"{name} (no unique row)")
                 continue
-            if _relink(db, media, previous_path, new_path):
-                relinked += 1
-            else:
+            reason = _relink(db, media, previous_path, new_path)
+            if reason:
                 skipped += 1
+                skipped_details.append(f"{name} ({reason})")
+            else:
+                relinked += 1
         except Exception:
             db.rollback()
             logger.exception(
                 "arr rename: failed for %s -> %s", previous_path, new_path
             )
             skipped += 1
+            skipped_details.append(f"{name} (error)")
 
     logger.info(
-        "arr rename webhook: %s re-linked, %s skipped", relinked, skipped
+        "arr rename webhook: %s re-linked, %s skipped%s",
+        relinked,
+        skipped,
+        ("; skipped: " + ", ".join(skipped_details)) if skipped_details else "",
     )
     return {"ok": True, "relinked": relinked, "skipped": skipped}
