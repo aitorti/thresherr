@@ -16,6 +16,14 @@
   <div class="rounded-md bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-amber-300 mb-4 font-mono">{{ notice }}</div>
   {% endif %}
 
+  <div class="rounded-lg border border-slate-700 bg-slate-900 p-5 mb-5">
+    <h2 class="text-sm font-bold text-slate-200 mb-1">{{ t('integrations.webhook_title') }}</h2>
+    <p class="text-xs text-slate-500 mb-3">{{ t('integrations.webhook_hint') }}</p>
+    <input type="text" readonly value="{{ webhook_url }}"
+           onclick="this.select()" spellcheck="false"
+           class="w-full font-mono text-xs bg-slate-800 border border-slate-700 rounded-md px-3 py-2 text-amber-300">
+  </div>
+
   <form method="post" action="/settings/integrations"
         class="rounded-lg border border-slate-700 bg-slate-900 p-5 space-y-6">
 
