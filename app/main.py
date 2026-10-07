@@ -19,6 +19,7 @@ from logging_setup import (
 )
 import i18n
 import arr_sync
+import arr_webhook
 import naming
 import backups
 import health
@@ -284,12 +285,17 @@ async def auth_middleware(request: Request, call_next):
     """
     Enforce UI authentication when enabled (Settings -> General -> Security).
 
-    Public: /login and /api/v1/* (API-key authenticated). Everything else
-    requires a valid session cookie; HTML requests are redirected to the
-    login page, API requests get 401.
+    Public: /login, /api/v1/* (API-key authenticated) and
+    /api/webhooks/* (token authenticated). Everything else requires a
+    valid session cookie; HTML requests are redirected to the login
+    page, API requests get 401.
     """
     path = request.url.path
-    if path == "/login" or path.startswith("/api/v1"):
+    if (
+        path == "/login"
+        or path.startswith("/api/v1")
+        or path.startswith("/api/webhooks/")
+    ):
         return await call_next(request)
 
     db = SessionLocal()
@@ -543,6 +549,30 @@ def api_connect_test(conn_id: int, db: Session = Depends(get_db)):
 
 
 app.include_router(api_v1)
+
+
+# -------------------------------------------------
+# Inbound webhooks (*arr -> Thresherr)
+# -------------------------------------------------
+# Radarr/Sonarr have no custom webhook headers: the secret rides in
+# the URL and is compared in constant time. The path is public in the
+# auth middleware so a bad token is the ONLY thing that yields 401.
+
+@app.post("/api/webhooks/arr/{token}")
+async def arr_rename_webhook(
+    token: str, request: Request, db: Session = Depends(get_db)
+):
+    """Inbound *arr Rename webhook: re-link the row at once."""
+    if not arr_webhook.token_matches(db, token):
+        raise HTTPException(status_code=401, detail="Invalid webhook token")
+    try:
+        payload = await request.json()
+    except Exception:
+        payload = {}
+    result = await run_in_threadpool(
+        arr_webhook.handle_rename, db, payload
+    )
+    return JSONResponse(result)
 
 # --- LOADING GLOBAL STATISTICS ---
 
@@ -3157,6 +3187,10 @@ def _integrations_page(request: Request, db: Session, notice=None, plan=None,
         **stats,
         instances=arr_sync.instances_context(db),
         libraries=arr_sync.library_rows(db),
+        webhook_url=(
+            f"{request.base_url}api/webhooks/arr/"
+            f"{arr_webhook.get_webhook_token(db)}"
+        ),
         notice=notice,
         plan=plan,
         result=result,
