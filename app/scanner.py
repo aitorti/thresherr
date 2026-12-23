@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 import models
 import arr_sync
 import naming
+import spam_detect
 from logging_setup import get_logger
 
 logger = get_logger("scanner")
@@ -41,7 +42,7 @@ LANGUAGE_FIELDS = ("audio_languages", "subtitle_languages")
 # Bump it whenever either changes; the next scan then re-reads every card
 # stamped with a different value, once, automatically. That is how a rule
 # change reaches the whole library without re-probing everything every scan.
-SUMMARY_VERSION = 1
+SUMMARY_VERSION = 2
 
 # Two mtimes closer than this are considered the same file. Filesystems (and
 # especially the CIFS share) round mtimes, so an exact comparison would flag
@@ -75,25 +76,14 @@ def _utcnow_naive() -> datetime:
 
 def clean_stream_title(title: str) -> str:
     """
-    Removes advertising and unwanted tags from stream titles.
-    Used ONLY for better language detection and UI display.
+    Remove spam signatures (URLs, sites, handles, credits) from a stream title
+    for language inference only. Parenthesised qualifiers such as
+    "(Latin America)", "(Latino)" or "(Castellano)" are kept: they are what
+    distinguishes latam from spa.
     """
     if not title:
         return ""
-
-    spam_patterns = [
-        r"\[.*?\]",           # [bySomeone]
-        r"\(.*?\)",           # (www.example.com)
-        r"www\..*?\.[a-z]+",  # URLs
-        r"@[\w_]+",           # @username
-        r"\bby\s+\w+\b",      # by Tony
-    ]
-
-    clean = title
-    for pattern in spam_patterns:
-        clean = re.sub(pattern, "", clean, flags=re.IGNORECASE)
-
-    return clean.strip().lower()
+    return spam_detect.remove_spam(title).strip().lower()
 
 # -------------------------------------------------
 # Language inference helpers (shared)
@@ -172,7 +162,8 @@ def infer_stream_language(tags: dict) -> str:
 
     # Keywords that indicate Latin American Spanish variants
     latam_keywords = {
-        "latam", "latino", "latin", "latin american", "latinoamericano",
+        "latam", "latino", "latin", "latin american", "latin america",
+        "latinoamerica", "latinoamericano", "latino america", "es-419", "es_419",
         "america", "americano", "mexico", "argentina", "colombia", "chile",
         "peru", "venezuela", "ecuador", "uruguay", "paraguay", "bolivia",
     }
@@ -233,6 +224,7 @@ def get_video_metadata(file_path: str) -> dict:
         )
 
         data = json.loads(result.stdout)
+        spam_findings = spam_detect.find_metadata_spam(data)
 
         video_codec = None
         resolution = None
@@ -279,6 +271,7 @@ def get_video_metadata(file_path: str) -> dict:
             "audio_languages": ", ".join(audio_languages) if audio_languages else None,
             "subtitle_codec": ", ".join(sorted(subtitle_codecs)) if subtitle_codecs else None,
             "subtitle_languages": ", ".join(subtitle_languages) if subtitle_languages else None,
+            "metadata_spam": json.dumps(spam_findings, ensure_ascii=False) if spam_findings else None,
         }
 
     except Exception as exc:
@@ -371,6 +364,8 @@ def apply_fresh_metadata(media, meta: dict, size: int | None,
     # Unlike size_original it is safe to refresh for processed rows too.
     if mtime is not None:
         media.observed_mtime = mtime
+    if "metadata_spam" in meta:
+        media.metadata_spam = meta.get("metadata_spam")
     # The card was just rebuilt with the current extractor/classifier.
     media.summary_version = SUMMARY_VERSION
 

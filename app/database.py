@@ -116,6 +116,12 @@ def _ensure_schema_columns() -> None:
                 )
                 con.commit()
                 print("[database] added column media_files.summary_version")
+            if cols and "metadata_spam" not in cols:
+                con.execute(
+                    "ALTER TABLE media_files ADD COLUMN metadata_spam TEXT"
+                )
+                con.commit()
+                print("[database] added column media_files.metadata_spam")
             if cols and "unreadable_at" not in cols:
                 con.execute(
                     "ALTER TABLE media_files ADD COLUMN unreadable_at DATETIME"

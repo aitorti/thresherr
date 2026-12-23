@@ -472,5 +472,6 @@
   "fileinfo.yes": "Yes",
   "fileinfo.no": "No",
   "fileinfo.loading": "Loading…",
-  "fileinfo.load_error": "Could not load file information"
+  "fileinfo.load_error": "Could not load file information",
+  "fileinfo.metadata_spam": "Spam in metadata"
 }

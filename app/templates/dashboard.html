@@ -369,6 +369,10 @@
             <div class="text-[10px] font-bold uppercase tracking-widest text-amber-500 mb-1">{{ t('fileinfo.warnings') }}</div>
             <div id="file-info-warnings" class="font-mono break-words"></div>
           </div>
+          <div id="file-info-spam-row" class="hidden mt-4 rounded-md border border-amber-800/60 bg-amber-950/30 p-3 text-sm text-amber-300">
+            <div class="text-[10px] font-bold uppercase tracking-widest text-amber-500 mb-1">{{ t('fileinfo.metadata_spam') }}</div>
+            <ul id="file-info-spam-list" class="list-disc pl-5 space-y-0.5 font-mono break-words"></ul>
+          </div>
         </div>
       </div>
     </div>
@@ -905,10 +909,26 @@
       return mapping[v] || v;
     }
 
+    function inferFromTitle(title) {
+      const s = String(title || "").toLowerCase();
+      if (!s) return null;
+      if (/(latam|latino|latin\s*america|latin american|es-?419|america)/.test(s)) return "latam";
+      if (/(castellano|español|espanol|spanish|castilian)/.test(s)) return "spa";
+      if (/(ingles|inglés|english|original|\bvo\b)/.test(s)) return "eng";
+      if (/(frances|francés|french|\bvff\b)/.test(s)) return "fra";
+      if (/(aleman|alemán|german|deutsch)/.test(s)) return "deu";
+      if (/(italiano|italian)/.test(s)) return "ita";
+      if (/(portugues|portugués|portuguese)/.test(s)) return "por";
+      if (/(japones|japonés|japanese)/.test(s)) return "jpn";
+      return null;
+    }
     function getStreamLanguage(stream) {
       const tags = normalizeTagKeys(stream.tags);
       const raw = tags.language || "";
-      const lang = mapToIso639_2(raw);
+      let lang = mapToIso639_2(raw);
+      const fromTitle = inferFromTitle(tags.title || "");
+      if ((!lang || lang === "und") && fromTitle) lang = fromTitle;
+      if (lang === "spa" && fromTitle === "latam") lang = "latam";
       return lang && lang !== "undefined" && lang !== "null" ? lang : "und";
     }
 
@@ -1331,6 +1351,23 @@
       const warnEl = document.getElementById("file-info-warnings");
       if (data.warnings) { warnEl.textContent = data.warnings; warnRow.classList.remove("hidden"); }
       else warnRow.classList.add("hidden");
+      const spamRow = document.getElementById("file-info-spam-row");
+      const spamList = document.getElementById("file-info-spam-list");
+      if (spamRow && spamList) {
+        spamList.innerHTML = "";
+        const spam = Array.isArray(data.metadata_spam) ? data.metadata_spam : [];
+        spam.forEach((f) => {
+          const li = document.createElement("li");
+          const where = [];
+          if (f.track_type) where.push(f.track_type);
+          if (f.kind) where.push(f.kind);
+          if (f.name) where.push(f.name);
+          const prefix = where.length ? `[${where.join(" · ")}] ` : "";
+          li.textContent = `${prefix}${f.value || ""} → ${f.match || ""}`;
+          spamList.appendChild(li);
+        });
+        spamRow.classList.toggle("hidden", spam.length === 0);
+      }
     }
     async function loadInfo(id) {
       open();
@@ -1344,6 +1381,8 @@
       }
       document.getElementById("file-info-error-row").classList.add("hidden");
       document.getElementById("file-info-warnings-row").classList.add("hidden");
+      const _spamRow = document.getElementById("file-info-spam-row");
+      if (_spamRow) _spamRow.classList.add("hidden");
       try {
         const res = await fetch(`/api/media/${id}/info`);
         if (!res.ok) throw new Error("HTTP " + res.status);

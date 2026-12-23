@@ -121,6 +121,8 @@ class MediaFile(Base):
     audio_languages = Column(String, nullable=True)
     subtitle_codec = Column(String, nullable=True)
     subtitle_languages = Column(String, nullable=True)
+    # JSON list of spam/signature findings detected by the scanner, or NULL.
+    metadata_spam = Column(Text, nullable=True)
     # Set (naive UTC) when a scan detected this file was REPLACED in place
     # (same full_path, different size). The summary above was refreshed
     # automatically; re-processing stays a manual decision. Cleared by the

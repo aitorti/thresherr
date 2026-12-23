@@ -20,6 +20,7 @@ Pure-ish module: no FastAPI. Imports the decision functions from worker
 (no cycle: worker does not import compliance).
 """
 
+import json
 import os
 import re
 
@@ -54,6 +55,17 @@ def _resolution_tier(label: str | None) -> int | None:
 # Summary-based check (scan data, no ffprobe)
 # -------------------------------------------------
 
+def _has_metadata_spam(raw) -> bool:
+    if not raw:
+        return False
+    text = str(raw).strip()
+    if not text or text in ("[]", "null", "None"):
+        return False
+    try:
+        return bool(json.loads(text))
+    except Exception:
+        return True
+
 def compliance_from_summary(media, profile) -> bool:
     """
     Cheap compliance check from the scan summary.
@@ -63,6 +75,8 @@ def compliance_from_summary(media, profile) -> bool:
     (they need a human decision anyway) — the individual enqueue does the
     exact check with a fresh probe.
     """
+    if _has_metadata_spam(getattr(media, "metadata_spam", None)):
+        return False
     if media.stream_overrides:
         return False
 
@@ -154,6 +168,8 @@ def compliance_from_inspection(media, inspection: dict, profile) -> bool:
     - a 'set_default' change means the file would be rewritten
     - the container must already be the worker output (mkv)
     """
+    if inspection.get("metadata_spam"):
+        return False
     plan = build_job_plan(media, profile, inspection)
 
     # The video must be copied as-is (no transcode planned)

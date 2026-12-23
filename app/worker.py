@@ -20,6 +20,8 @@ import health
 import connect
 import compat
 import hwaccel
+import metadata_cleanup
+import spam_detect
 
 logger = get_logger("worker")
 
@@ -351,6 +353,7 @@ def inspect_file(media: models.MediaFile) -> dict:
         raise RuntimeError(f"ffprobe failed: {result.stderr.strip()}")
 
     data = json.loads(result.stdout or "{}")
+    metadata_spam = spam_detect.find_metadata_spam(data)
 
     fmt = data.get("format", {}) or {}
     container = fmt.get("format_name")  # ej: "matroska,webm"
@@ -399,6 +402,7 @@ def inspect_file(media: models.MediaFile) -> dict:
                 "index": idx,
                 "codec": codec,
                 "language": lang,
+                "title": (tags.get("title") or "").strip() or None,
                 "default": is_default,
                 "channels": s.get("channels"),
                 "sample_rate": _safe_int(s.get("sample_rate")),
@@ -438,6 +442,7 @@ def inspect_file(media: models.MediaFile) -> dict:
         "video": video_info,
         "audio_streams": audio_streams,
         "subtitle_streams": subtitle_streams,
+        "metadata_spam": metadata_spam,
     }
 
 
@@ -707,6 +712,7 @@ def decide_audio_streams(inspection: dict, profile: models.Profile) -> list:
             "codec": s.get("codec"),
             "channels": s.get("channels"),
             "language": s.get("language"),
+            "title": s.get("title"),
             "default": s.get("default", False),
 
             "action": a["action"],
@@ -871,6 +877,7 @@ def decide_subtitle_streams(inspection: dict, profile: models.Profile) -> list:
             "codec_raw": s.get("codec_raw"),
             "language": s.get("language"),
             "forced": s.get("forced", False),
+            "hearing_impaired": s.get("hearing_impaired", False),
             "default": s.get("default", False),
             "title": s.get("title"),
             "sub_type": s.get("sub_type") or "full",
@@ -940,6 +947,10 @@ def build_job_plan(
                 else []
             ),
             "streams": decide_subtitle_streams(inspection, profile),
+        },
+        "metadata": {
+            "cleanup": True,
+            "spam": inspection.get("metadata_spam") or [],
         },
         "warnings_expected": [],
     }
@@ -1330,6 +1341,22 @@ def execute_job_plan(job_plan: dict, input_path: str, temp_dir: str,
     if _clean_title:
         cmd += ["-metadata", f"title={_clean_title}"]
 
+    # Unified video track name (resolution + codec), eMuwarr style.
+    if container != "avi":
+        _vcodec = (
+            video_plan.get("target_codec_name")
+            if video_plan.get("action") == "transcode"
+            else video_plan.get("codec")
+        )
+        _vres = naming.quality_from_dimensions(
+            video_plan.get("width"), video_plan.get("height")
+        ) if video_plan.get("width") else None
+        _vtitle = " ".join(
+            x for x in (_vres, metadata_cleanup.video_codec_label(_vcodec)) if x
+        )
+        if _vtitle:
+            cmd += ["-metadata:s:v:0", f"title={_vtitle}"]
+
     # --- AUDIO: include only copy/transcode streams ---
     audio_out_idx = 0
     for s in job_plan.get("audio", {}).get("streams", []):
@@ -1352,7 +1379,16 @@ def execute_job_plan(job_plan: dict, input_path: str, temp_dir: str,
         # the language is known, e.g. from manual overrides)
         lang = (s.get("language") or "").strip()
         if lang and lang != "und":
-            cmd += [f"-metadata:s:a:{audio_out_idx}", f"language={lang}"]
+            cmd += [f"-metadata:s:a:{audio_out_idx}",
+                    f"language={metadata_cleanup.mkv_language_code(lang)}"]
+        _audio_title = metadata_cleanup.audio_title(
+            s.get("language"),
+            s.get("target_codec") if s.get("action") == "transcode" else s.get("codec"),
+            s.get("channels"),
+            s.get("title"),
+        )
+        if _audio_title:
+            cmd += [f"-metadata:s:a:{audio_out_idx}", f"title={_audio_title}"]
 
         # Default/forced dispositions on the output stream
         _audio_disp = []
@@ -1379,16 +1415,20 @@ def execute_job_plan(job_plan: dict, input_path: str, temp_dir: str,
         else:
             cmd += [f"-c:s:{sub_out_idx}", "copy"]
 
-        # Subtitle titles keep their semantic markers (SDH/Forced/CC),
-        # scrubbed of release junk: 'English [www.newpct1.com] (SDH)'
-        # survives as 'English (SDH)' so players can tell tracks apart.
-        _sub_title = compat.clean_subtitle_title(s.get("title"))
+        # Unified subtitle track name (language + Forzado/SDH), eMuwarr style.
+        _sub_title = metadata_cleanup.subtitle_title(
+            s.get("language"),
+            bool(s.get("forced")),
+            s.get("title"),
+            bool(s.get("hearing_impaired")),
+        )
         if _sub_title:
             cmd += [f"-metadata:s:s:{sub_out_idx}", f"title={_sub_title}"]
 
         lang = (s.get("language") or "").strip()
         if lang and lang != "und":
-            cmd += [f"-metadata:s:s:{sub_out_idx}", f"language={lang}"]
+            cmd += [f"-metadata:s:s:{sub_out_idx}",
+                    f"language={metadata_cleanup.mkv_language_code(lang)}"]
 
         # Default/forced dispositions (forced Spanish subs keep their flag
         # so players show them as "Spanish (forced)")
@@ -2009,6 +2049,7 @@ def process_job(db: Session, job: models.MediaFile) -> None:
             job.audio_languages = final_meta.get("audio_languages")
             job.subtitle_codec = final_meta.get("subtitle_codec")
             job.subtitle_languages = final_meta.get("subtitle_languages")
+            job.metadata_spam = final_meta.get("metadata_spam")
 
             job.full_path = final_path
             job.file_name = os.path.basename(final_path)

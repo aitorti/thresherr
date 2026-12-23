@@ -1908,6 +1908,14 @@ def get_media_info(media_id: int, db: Session = Depends(get_db)):
     warnings = media.warnings
     if warnings is not None and not isinstance(warnings, str):
         warnings = str(warnings)
+    metadata_spam = []
+    if media.metadata_spam:
+        try:
+            parsed_spam = json.loads(media.metadata_spam)
+            if isinstance(parsed_spam, list):
+                metadata_spam = parsed_spam
+        except (TypeError, ValueError):
+            metadata_spam = []
     return {
         "id": media.id,
         "file_name": media.file_name,
@@ -1938,6 +1946,7 @@ def get_media_info(media_id: int, db: Session = Depends(get_db)):
         "finished_at": fmt_dt(media.finished_at) if media.finished_at else None,
         "last_error": media.last_error,
         "warnings": warnings,
+        "metadata_spam": metadata_spam,
         "progress_pct": media.progress_pct if media.status == "processing" else None,
         "has_overrides": bool(media.stream_overrides),
     }
