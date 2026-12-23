@@ -315,6 +315,58 @@
 {% endif %}
 </div>
 
+<!-- File Info Modal -->
+<div id="file-info-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 p-4">
+  <div class="bg-slate-900 border border-slate-700 rounded-xl p-5 w-full max-w-4xl shadow-2xl max-h-[85vh] overflow-auto">
+    <div class="flex items-start justify-between gap-4 mb-4">
+      <div class="min-w-0">
+        <h3 class="text-lg font-bold text-slate-100 truncate" id="file-info-title"></h3>
+        <div class="text-xs text-slate-400 mt-1 font-mono break-all" id="file-info-path"></div>
+      </div>
+      <button type="button" id="file-info-close" class="text-slate-400 hover:text-slate-200 text-xl" aria-label="{{ t('fileinfo.close') }}">✖</button>
+    </div>
+
+    <div class="mb-4 flex flex-wrap items-center gap-2 text-xs">
+      <span id="file-info-status" class="px-2 py-0.5 rounded text-[10px] font-bold uppercase border"></span>
+      <span id="file-info-compliant" class="hidden px-2 py-0.5 rounded text-[10px] font-bold bg-green-900/40 text-green-400 border border-green-800/50"></span>
+      <span id="file-info-changed" class="hidden px-2 py-0.5 rounded text-[10px] font-bold bg-amber-900/40 text-amber-300 border border-amber-700/60"></span>
+      <span id="file-info-unreadable" class="hidden px-2 py-0.5 rounded text-[10px] font-bold bg-red-900/50 text-red-300 border border-red-700/70"></span>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-8 text-sm">
+      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('dash.col.library') }}</span><span id="file-info-library" class="text-slate-200 text-right font-mono break-all"></span></div>
+      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.profile') }}</span><span id="file-info-profile" class="text-slate-200 text-right font-mono break-all"></span></div>
+      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('dash.col.year') }}</span><span id="file-info-year" class="text-slate-200 text-right font-mono"></span></div>
+      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('dash.col.resolution') }}</span><span id="file-info-resolution" class="text-slate-200 text-right font-mono"></span></div>
+      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.video') }}</span><span id="file-info-video" class="text-slate-200 text-right font-mono"></span></div>
+      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('dash.col.audio') }}</span><span id="file-info-audio" class="text-slate-200 text-right font-mono break-all"></span></div>
+      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('dash.col.subtitles') }}</span><span id="file-info-subs" class="text-slate-200 text-right font-mono break-all"></span></div>
+      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.overrides') }}</span><span id="file-info-overrides" class="text-slate-200 text-right font-mono"></span></div>
+      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.size_original') }}</span><span id="file-info-size-orig" class="text-slate-200 text-right font-mono"></span></div>
+      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.size_final') }}</span><span id="file-info-size-final" class="text-slate-200 text-right font-mono"></span></div>
+      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.saved') }}</span><span id="file-info-saved" class="text-slate-200 text-right font-mono"></span></div>
+      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.progress') }}</span><span id="file-info-progress" class="text-slate-200 text-right font-mono"></span></div>
+      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.created') }}</span><span id="file-info-created" class="text-slate-200 text-right font-mono"></span></div>
+      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.started') }}</span><span id="file-info-started" class="text-slate-200 text-right font-mono"></span></div>
+      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.finished') }}</span><span id="file-info-finished" class="text-slate-200 text-right font-mono"></span></div>
+    </div>
+
+    <div id="file-info-error-row" class="hidden mt-4 rounded-md border border-red-800/60 bg-red-950/30 p-3 text-sm text-red-300">
+      <div class="text-[10px] font-bold uppercase tracking-widest text-red-500 mb-1">{{ t('fileinfo.last_error') }}</div>
+      <div id="file-info-error" class="font-mono break-words"></div>
+    </div>
+    <div id="file-info-warnings-row" class="hidden mt-4 rounded-md border border-amber-800/60 bg-amber-950/30 p-3 text-sm text-amber-300">
+      <div class="text-[10px] font-bold uppercase tracking-widest text-amber-500 mb-1">{{ t('fileinfo.warnings') }}</div>
+      <div id="file-info-warnings" class="font-mono break-words"></div>
+    </div>
+
+    <div class="mt-5 flex flex-wrap items-center justify-end gap-2">
+      <button type="button" id="file-info-streams" class="px-3 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 hover:bg-slate-700">{{ t('fileinfo.view_streams') }}</button>
+      <button type="button" id="file-info-close-2" class="px-3 py-1.5 rounded-md bg-amber-600 text-xs font-bold text-slate-950 hover:bg-amber-500">{{ t('fileinfo.close') }}</button>
+    </div>
+  </div>
+</div>
+
 <!-- Inspect Streams Modal -->
 <div id="inspect-streams-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70">
     <div class="bg-slate-900 border border-slate-700 rounded-xl p-4 w-full max-w-6xl shadow-2xl">
@@ -1150,6 +1202,158 @@
     window.addEventListener("popstate", () => {
       if (window.location.pathname !== DASH_PATH) return;
       load(window.location.pathname + window.location.search, false);
+    });
+  })();
+</script>
+
+
+<script>
+  // Dashboard: click on a row/card opens the file info modal (stored data;
+  // ffprobe/streams modal is opened on demand from "Ver pistas").
+  (() => {
+    const modal = document.getElementById("file-info-modal");
+    if (!modal) return;
+    const closeBtn = document.getElementById("file-info-close");
+    const closeBtn2 = document.getElementById("file-info-close-2");
+    const streamsBtn = document.getElementById("file-info-streams");
+    let currentInfo = null;
+
+    const STATUS_STYLES = {
+      completed: "bg-green-900/40 text-green-400 border-green-800/50",
+      processing: "bg-blue-900/40 text-blue-400 border-blue-800 animate-pulse",
+      scanning: "bg-blue-900/40 text-blue-400 border-blue-800 animate-pulse",
+      failed: "bg-red-900/40 text-red-400 border-red-800/50",
+      queued: "bg-red-900/40 text-red-400 border-red-800/50",
+      pending: "bg-slate-700/60 text-slate-400 border-slate-600/50",
+    };
+    const I18N = {
+      status: {
+        pending: {{ t('status.pending')|tojson }},
+        queued: {{ t('status.queued')|tojson }},
+        processing: {{ t('status.processing')|tojson }},
+        completed: {{ t('status.completed')|tojson }},
+        failed: {{ t('status.failed')|tojson }},
+      },
+      loading: {{ t('fileinfo.loading')|tojson }},
+      loadError: {{ t('fileinfo.load_error')|tojson }},
+      compliantBadge: {{ t('fileinfo.compliant_badge')|tojson }},
+      changedBadge: {{ t('dash.source_changed_badge')|tojson }},
+      unreadableBadge: {{ t('dash.unreadable_badge')|tojson }},
+      yes: {{ t('fileinfo.yes')|tojson }},
+      no: {{ t('fileinfo.no')|tojson }},
+    };
+
+    function open() {
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+    function close() {
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+    function put(id, value) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = (value === null || value === undefined || value === "") ? "—" : String(value);
+    }
+    function fmtSize(bytes) {
+      if (bytes === null || bytes === undefined) return "—";
+      const mb = bytes / 1048576;
+      return mb >= 1024 ? (mb / 1024).toFixed(2) + " GB" : Math.round(mb) + " MB";
+    }
+    function statusBadge(el, status) {
+      if (!el) return;
+      el.className = "px-2 py-0.5 rounded text-[10px] font-bold uppercase border " +
+        (STATUS_STYLES[status] || STATUS_STYLES.pending);
+      el.textContent = I18N.status[status] || status || "—";
+    }
+    function showInfo(data) {
+      currentInfo = data;
+      put("file-info-title", data.file_name);
+      put("file-info-path", data.full_path);
+      statusBadge(document.getElementById("file-info-status"), data.effective_status);
+      const compliant = document.getElementById("file-info-compliant");
+      compliant.textContent = I18N.compliantBadge;
+      compliant.classList.toggle("hidden", !data.profile_compliant);
+      const changed = document.getElementById("file-info-changed");
+      changed.textContent = I18N.changedBadge;
+      changed.classList.toggle("hidden", !data.source_changed);
+      const unreadable = document.getElementById("file-info-unreadable");
+      unreadable.textContent = I18N.unreadableBadge;
+      unreadable.classList.toggle("hidden", !data.unreadable);
+
+      put("file-info-library", data.library);
+      put("file-info-profile", data.profile);
+      put("file-info-year", data.year);
+      put("file-info-resolution", data.resolution);
+      put("file-info-video", data.video_codec);
+      put("file-info-audio", [data.audio_codec, data.audio_languages].filter(Boolean).join(" · "));
+      put("file-info-subs", [data.subtitle_codec, data.subtitle_languages].filter(Boolean).join(" · "));
+      put("file-info-overrides", data.has_overrides ? I18N.yes : I18N.no);
+      put("file-info-size-orig", fmtSize(data.size_original));
+      put("file-info-size-final", fmtSize(data.size_final));
+      let saved = "—";
+      if (data.saved_bytes !== null && data.saved_bytes !== undefined) {
+        saved = fmtSize(data.saved_bytes);
+        if (data.size_original) saved += " (" + ((data.saved_bytes / data.size_original) * 100).toFixed(1) + "%)";
+      }
+      put("file-info-saved", saved);
+      put("file-info-progress", data.progress_pct !== null && data.progress_pct !== undefined ? Math.round(data.progress_pct) + "%" : "—");
+      put("file-info-created", data.created_at);
+      put("file-info-started", data.started_at);
+      put("file-info-finished", data.finished_at);
+
+      const errRow = document.getElementById("file-info-error-row");
+      const errEl = document.getElementById("file-info-error");
+      if (data.last_error) { errEl.textContent = data.last_error; errRow.classList.remove("hidden"); }
+      else errRow.classList.add("hidden");
+      const warnRow = document.getElementById("file-info-warnings-row");
+      const warnEl = document.getElementById("file-info-warnings");
+      if (data.warnings) { warnEl.textContent = data.warnings; warnRow.classList.remove("hidden"); }
+      else warnRow.classList.add("hidden");
+    }
+    async function loadInfo(id) {
+      open();
+      currentInfo = null;
+      put("file-info-title", I18N.loading);
+      put("file-info-path", "");
+      document.getElementById("file-info-error-row").classList.add("hidden");
+      document.getElementById("file-info-warnings-row").classList.add("hidden");
+      try {
+        const res = await fetch(`/api/media/${id}/info`);
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        showInfo(await res.json());
+      } catch (err) {
+        put("file-info-title", I18N.loadError);
+        console.error(err);
+      }
+    }
+
+    document.addEventListener("click", (e) => {
+      if (e.defaultPrevented) return;
+      if (e.target.closest("button, a, input, select, textarea, label, form")) return;
+      const row = e.target.closest("[data-page-row][data-media-id]");
+      if (!row) return;
+      loadInfo(row.dataset.mediaId);
+    });
+    if (closeBtn) closeBtn.addEventListener("click", close);
+    if (closeBtn2) closeBtn2.addEventListener("click", close);
+    modal.addEventListener("click", (e) => { if (e.target === modal) close(); });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !modal.classList.contains("hidden")) close();
+    });
+    if (streamsBtn) streamsBtn.addEventListener("click", () => {
+      if (!currentInfo) return;
+      const info = currentInfo;
+      close();
+      const tmp = document.createElement("button");
+      tmp.className = "inspect-streams";
+      tmp.dataset.mediaId = info.id;
+      tmp.dataset.fileName = info.file_name || "";
+      tmp.style.display = "none";
+      document.body.appendChild(tmp);
+      tmp.click();
+      tmp.remove();
     });
   })();
 </script>

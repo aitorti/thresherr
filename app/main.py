@@ -1882,6 +1882,67 @@ def get_media_status(
 
 # --- DASHBOARD ROW DATA POLLING API ---
 
+@app.get("/api/media/{media_id}/info")
+def get_media_info(media_id: int, db: Session = Depends(get_db)):
+    """Lightweight file card for the dashboard info modal (stored data only)."""
+    media = (
+        db.query(models.MediaFile)
+        .options(
+            joinedload(models.MediaFile.library).joinedload(models.Library.profile)
+        )
+        .filter(models.MediaFile.id == media_id)
+        .first()
+    )
+    if not media:
+        raise HTTPException(status_code=404, detail="Media file not found")
+    compliant = (
+        media.status in ("pending", "completed")
+        and media.library is not None
+        and media.library.profile is not None
+        and compliance.compliance_from_summary(media, media.library.profile)
+    )
+    fmt_dt = _make_fmt_dt(db)
+    saved = None
+    if media.size_original is not None and media.size_final is not None:
+        saved = media.size_original - media.size_final
+    warnings = media.warnings
+    if warnings is not None and not isinstance(warnings, str):
+        warnings = str(warnings)
+    return {
+        "id": media.id,
+        "file_name": media.file_name,
+        "full_path": media.full_path,
+        "library": media.library.name if media.library else None,
+        "profile": (
+            media.library.profile.name
+            if media.library is not None and media.library.profile is not None
+            else None
+        ),
+        "status": media.status,
+        "effective_status": "completed" if compliant else media.status,
+        "profile_compliant": bool(compliant),
+        "source_changed": media.source_changed_at is not None,
+        "unreadable": media.unreadable_at is not None,
+        "year": naming.extract_year(media.file_name),
+        "resolution": media.resolution,
+        "video_codec": _video_codec_label(media.video_codec) or None,
+        "audio_codec": _audio_codec_label(media.audio_codec) or None,
+        "audio_languages": media.audio_languages,
+        "subtitle_codec": _sub_codec_label(media.subtitle_codec) or None,
+        "subtitle_languages": media.subtitle_languages,
+        "size_original": media.size_original,
+        "size_final": media.size_final,
+        "saved_bytes": saved,
+        "created_at": fmt_dt(media.created_at) if media.created_at else None,
+        "started_at": fmt_dt(media.started_at) if media.started_at else None,
+        "finished_at": fmt_dt(media.finished_at) if media.finished_at else None,
+        "last_error": media.last_error,
+        "warnings": warnings,
+        "progress_pct": media.progress_pct if media.status == "processing" else None,
+        "has_overrides": bool(media.stream_overrides),
+    }
+
+
 @app.get("/api/media/{media_id}/row")
 def get_media_row(media_id: int, db: Session = Depends(get_db)):
     """
