@@ -1402,7 +1402,7 @@
           if (f.kind) where.push(f.kind);
           if (f.name) where.push(f.name);
           const prefix = where.length ? `[${where.join(" · ")}] ` : "";
-          li.textContent = `${prefix}${f.value || ""} → ${f.match || ""}`;
+          li.textContent = `${prefix}${f.value || ""}`;
           spamList.appendChild(li);
         });
         spamRow.classList.toggle("hidden", spam.length === 0);

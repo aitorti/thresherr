@@ -42,7 +42,7 @@ LANGUAGE_FIELDS = ("audio_languages", "subtitle_languages")
 # Bump it whenever either changes; the next scan then re-reads every card
 # stamped with a different value, once, automatically. That is how a rule
 # change reaches the whole library without re-probing everything every scan.
-SUMMARY_VERSION = 3
+SUMMARY_VERSION = 4
 
 # Two mtimes closer than this are considered the same file. Filesystems (and
 # especially the CIFS share) round mtimes, so an exact comparison would flag

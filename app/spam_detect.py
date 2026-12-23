@@ -53,6 +53,31 @@ _TECHNICAL_TAGS = re.compile(
 )
 
 
+_BRACKET_GROUP_RE = re.compile(r"\[([A-Za-z0-9][A-Za-z0-9_-]{1,29})\]")
+_GROUP_ALLOW = {
+    "original", "vo", "vose", "vos", "es", "en", "spa", "latam", "eng",
+    "castellano", "espanol", "español", "latino", "latinoamerica",
+    "sub", "subs", "subtitulo", "subtitulos", "subtítulos",
+    "forced", "forzado", "forzada", "sdh", "cc", "hi", "full", "completo",
+    "multi", "dual", "audio", "video", "hdr", "sdr", "dv", "remux",
+}
+
+
+def _group_signature(text: str) -> Optional[str]:
+    """A bracketed release/group tag like [toni32], unless it is a known
+    semantic marker ([Original], [Forced], [SDH], [ES]...)."""
+    for m in _BRACKET_GROUP_RE.finditer(text):
+        token = m.group(1).strip().lower()
+        if token in _GROUP_ALLOW:
+            continue
+        if re.fullmatch(r"\d{3,4}p", token):
+            continue
+        if re.fullmatch(r"(?:x|h)26[45]|hevc|avc|aac|ac3|eac3|dts|webrip|web-?dl|bluray|hdtv|remux|proper|repack", token):
+            continue
+        return m.group(0)
+    return None
+
+
 def classify(text: Any) -> Optional[tuple[str, str]]:
     if not isinstance(text, str) or not text.strip():
         return None
@@ -60,6 +85,9 @@ def classify(text: Any) -> Optional[tuple[str, str]]:
         found = pattern.search(text)
         if found:
             return rule, found.group(0).strip(" .,;:-_")
+    group = _group_signature(text)
+    if group:
+        return "group", group
     return None
 
 
