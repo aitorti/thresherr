@@ -2,7 +2,7 @@
 # Thresherr — docker-compose del TALLER de desarrollo (/git).
 # Contenedores dev (thresherr-dev-app / thresherr-dev-worker, puerto
 # 8506) con --reload activo para iterar rápido. Monta la zona de
-# pruebas (/multimedia), NO la biblioteca real.
+# pruebas (/mnt/test500gb), NO la biblioteca real.
 # Para una instalación estable/producción usa una copia propia (ver
 # /docker/thresherr en la máquina de Aitor) con tus rutas reales.
 # GPU: el backend se elige en docker-compose.override.yml
@@ -26,7 +26,7 @@ services:
       - ./app:/app
       - ./data:/data
 #      - /mnt/:/media
-      - /multimedia:/media
+      - /mnt/test500gb:/media/test_g
       - /temp:/temp
     restart: unless-stopped
 
@@ -63,7 +63,7 @@ services:
       - ./app:/app
       - ./data:/data
 #      - /mnt/:/media
-      - /multimedia:/media
+      - /mnt/test500gb:/media/test_g
       - /temp:/temp
     depends_on:
       - app
