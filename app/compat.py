@@ -134,7 +134,7 @@ def classify_subtitle_type(
     if captions:
         return "cc"
     t = title or ""
-    if "forced" in t.lower():
+    if re.search(r"forced|\bforzad[oa]s?\b", t, re.IGNORECASE):
         return "forced"
     if _SDH_RE.search(t):
         return "sdh"

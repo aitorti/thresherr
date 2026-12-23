@@ -853,6 +853,11 @@
       colCodec: {{ t('dash.modal.col.codec')|tojson }},
       colChannels: {{ t('dash.modal.col.channels')|tojson }},
       colLanguage: {{ t('dash.modal.col.language')|tojson }},
+      colType: {{ t('dash.modal.col.type')|tojson }},
+      subtypeFull: {{ t('subtype.full')|tojson }},
+      subtypeForced: {{ t('subtype.forced')|tojson }},
+      subtypeSdh: {{ t('subtype.sdh')|tojson }},
+      subtypeCc: {{ t('subtype.cc')|tojson }},
       none: {{ t('dash.modal.none')|tojson }},
       detectRunning: {{ t('dash.modal.detect_running')|tojson }},
       detectFailed: {{ t('dash.modal.detect_failed')|tojson }},
@@ -921,6 +926,34 @@
       if (/(portugues|portugués|portuguese)/.test(s)) return "por";
       if (/(japones|japonés|japanese)/.test(s)) return "jpn";
       return null;
+    }
+    function classifySubtitleType(stream) {
+      const disp = stream.disposition || {};
+      const tags = normalizeTagKeys(stream.tags);
+      const title = String(tags.title || "").toLowerCase();
+      if (disp.forced) return "forced";
+      if (disp.hearing_impaired) return "sdh";
+      if (disp.captions) return "cc";
+      if (/\bforzad[oa]s?\b|\bforced\b/.test(title)) return "forced";
+      if (/\b(sdh|hearing\s*impaired|for the deaf|deaf\s*subtitle)\b/.test(title)) return "sdh";
+      if (/\b(closed\s*captions?|\bcc\b)/.test(title)) return "cc";
+      return "full";
+    }
+    function subtitleTypeBadge(stream) {
+      const type = classifySubtitleType(stream);
+      const labels = {
+        full: I18N.subtypeFull,
+        forced: I18N.subtypeForced,
+        sdh: I18N.subtypeSdh,
+        cc: I18N.subtypeCc,
+      };
+      const classes = {
+        full: "bg-slate-700/60 text-slate-300 border-slate-600/50",
+        forced: "bg-amber-900/40 text-amber-300 border-amber-700/60",
+        sdh: "bg-sky-900/40 text-sky-300 border-sky-700/60",
+        cc: "bg-violet-900/40 text-violet-300 border-violet-700/60",
+      };
+      return `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase border ${classes[type]}">${labels[type] || type}</span>`;
     }
     function getStreamLanguage(stream) {
       const tags = normalizeTagKeys(stream.tags);
@@ -1005,6 +1038,7 @@
             <tr>
               <td class="py-2 pr-2 text-sm text-slate-400 font-mono">${s.index}</td>
               <td class="py-2 pr-2 text-sm text-slate-300">${s.codec_name}</td>
+              <td class="py-2 pr-2">${subtitleTypeBadge(s)}</td>
               <td class="py-2">
                 <select class="bg-slate-800 border rounded-md px-2 py-1 text-sm text-slate-200 focus:outline-none ${hasOverride ? "border-amber-500" : "border-slate-700"}"
                         data-stream-index="${s.index}" data-stream-type="subtitle">
@@ -1019,7 +1053,7 @@
             I18N.subtitleStreams,
             `<table class="w-full text-left">
               <thead class="text-[10px] uppercase tracking-widest text-slate-400 border-b border-slate-700">
-                <tr><th class="py-1.5 pr-2 font-bold">${I18N.colIndex}</th><th class="py-1.5 pr-2 font-bold">${I18N.colCodec}</th><th class="py-1.5 font-bold">${I18N.colLanguage}</th></tr>
+                <tr><th class="py-1.5 pr-2 font-bold">${I18N.colIndex}</th><th class="py-1.5 pr-2 font-bold">${I18N.colCodec}</th><th class="py-1.5 pr-2 font-bold">${I18N.colType}</th><th class="py-1.5 font-bold">${I18N.colLanguage}</th></tr>
               </thead>
               <tbody class="text-slate-300">${rows}</tbody>
             </table>`

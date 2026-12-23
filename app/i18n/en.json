@@ -473,5 +473,10 @@
   "fileinfo.no": "No",
   "fileinfo.loading": "Loading…",
   "fileinfo.load_error": "Could not load file information",
-  "fileinfo.metadata_spam": "Spam in metadata"
+  "fileinfo.metadata_spam": "Spam in metadata",
+  "dash.modal.col.type": "Type",
+  "subtype.full": "Full",
+  "subtype.forced": "Forced",
+  "subtype.sdh": "SDH",
+  "subtype.cc": "CC"
 }
