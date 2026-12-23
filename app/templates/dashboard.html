@@ -1416,7 +1416,6 @@
         const bad = allowed.length ? present.filter((t) => !allowed.includes(t)) : [];
         if (bad.length) {
           subtypeText.textContent = I18N.subtitleNotAllowed
-            .replace("{allowed}", allowed.join(", "))
             .replace("{bad}", bad.join(", "));
           subtypeRow.classList.remove("hidden");
         } else {
