@@ -4,7 +4,7 @@ from fastapi.templating import Jinja2Templates
 from fastapi import APIRouter
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import func
+from sqlalchemy import case, func
 from database import engine, SessionLocal, DB_PATH
 import artwork
 from scanner import get_video_metadata, apply_fresh_metadata, SUMMARY_FIELDS
@@ -582,21 +582,28 @@ VIEWS = ("table", "posters", "overview")
 def compute_global_stats(db: Session) -> dict:
     """
     Compute global storage statistics used by the UI.
+
     Centralized to keep all templates dynamic (e.g., sidebar cards).
+    One conditional-aggregate query instead of four separate SUMs: this runs
+    on every page render and on the dashboard stats poller.
     """
-    total_orig = db.query(func.sum(models.MediaFile.size_original)).scalar() or 0
-    total_done_orig = (
-        db.query(func.sum(models.MediaFile.size_original))
-        .filter(models.MediaFile.status == "completed")
-        .scalar()
-        or 0
+    row = (
+        db.query(
+            func.coalesce(func.sum(models.MediaFile.size_original), 0).label("total_orig"),
+            func.coalesce(
+                func.sum(case((models.MediaFile.status == "completed",
+                               models.MediaFile.size_original), else_=0)), 0
+            ).label("done_orig"),
+            func.coalesce(
+                func.sum(case((models.MediaFile.status == "completed",
+                               models.MediaFile.size_final), else_=0)), 0
+            ).label("done_final"),
+        )
+        .one()
     )
-    total_done_final = (
-        db.query(func.sum(models.MediaFile.size_final))
-        .filter(models.MediaFile.status == "completed")
-        .scalar()
-        or 0
-    )
+    total_orig = row.total_orig or 0
+    total_done_orig = row.done_orig or 0
+    total_done_final = row.done_final or 0
 
     savings = total_done_orig - total_done_final
     savings_pct = (savings / total_done_orig * 100) if total_done_orig > 0 else 0
@@ -611,7 +618,6 @@ def compute_global_stats(db: Session) -> dict:
         # the completed re-encodes saved. From raw byte totals, rounded once.
         "after_gb": round((total_orig - savings) / (1024**3), 2),
     }
-
 
 # 4. Routes
 
