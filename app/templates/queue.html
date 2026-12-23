@@ -16,22 +16,33 @@
     <div class="flex rounded-md overflow-hidden border border-slate-700">
       {% for key, label in [('all', 'queue.filter_all'), ('pending', 'queue.pending'), ('queued', 'queue.queued'), ('processing', 'queue.in_progress'), ('completed', 'queue.completed')] %}
         {% if status == key %}
-          <a href="/activities/queue?status={{ key }}"
+          <a href="/activities/queue?status={{ key }}&per_page={{ per_page }}"
              class="px-4 py-1.5 text-sm font-semibold bg-slate-700 text-amber-300 whitespace-nowrap">
-            {{ t(label, count=counts[key] if key != 'all' else entries|length) }}
+            {{ t(label, count=counts[key]) }}
           </a>
         {% else %}
-          <a href="/activities/queue?status={{ key }}"
+          <a href="/activities/queue?status={{ key }}&per_page={{ per_page }}"
              class="px-4 py-1.5 text-sm font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 transition-colors whitespace-nowrap">
-            {{ t(label, count=counts[key] if key != 'all' else entries|length) }}
+            {{ t(label, count=counts[key]) }}
           </a>
         {% endif %}
       {% endfor %}
     </div>
+    <form method="get" action="/activities/queue" class="ml-auto flex items-center gap-1.5 text-xs text-slate-500">
+      <input type="hidden" name="status" value="{{ status }}">
+      <select name="per_page" onchange="this.form.submit()"
+              class="px-2 py-1 rounded-md bg-slate-800 border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500"
+              title="{{ t('page.per_page') }}">
+        {% for n in [10, 20, 30, 50, 100] %}
+          <option value="{{ n }}" {% if per_page == n|string %}selected{% endif %}>{{ n }}</option>
+        {% endfor %}
+        <option value="all" {% if per_page == 'all' %}selected{% endif %}>{{ t('page.all') }}</option>
+      </select>
+    </form>
   </div>
 
   <!-- Queue table -->
-  <div class="rounded-lg border border-slate-700 bg-slate-900 overflow-hidden" data-paginate data-page-key="queue">
+  <div class="rounded-lg border border-slate-700 bg-slate-900 overflow-hidden">
     <table class="w-full text-left">
       <thead>
         <tr class="bg-slate-800/80 text-[10px] uppercase tracking-widest text-slate-400">
@@ -70,6 +81,7 @@
       </tbody>
     </table>
   </div>
+  {% include "_pagination.html" %}
 </div>
 
 <script>

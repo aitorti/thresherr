@@ -1028,33 +1028,12 @@ def queue_redirect():
 def get_queue(
     request: Request,
     status: str = "all",
+    page: int = 1,
+    per_page: str = "20",
     db: Session = Depends(get_db),
 ):
     """Activity -> Queue: one table with status tabs, *arr style."""
     stats = compute_global_stats(db)
-
-    counts = {
-        "pending": (
-            db.query(models.MediaFile)
-            .filter(models.MediaFile.status == "pending")
-            .count()
-        ),
-        "queued": (
-            db.query(models.MediaFile)
-            .filter(models.MediaFile.status == "queued")
-            .count()
-        ),
-        "processing": (
-            db.query(models.MediaFile)
-            .filter(models.MediaFile.status == "processing")
-            .count()
-        ),
-        "completed": (
-            db.query(models.MediaFile)
-            .filter(models.MediaFile.status == "completed")
-            .count()
-        ),
-    }
 
     valid = {"all", "pending", "queued", "processing", "completed"}
     if status not in valid:
@@ -1085,9 +1064,37 @@ def get_queue(
         mf.effective_status = "completed" if mf.profile_compliant else mf.status
         if mf.effective_status in counts:
             counts[mf.effective_status] += 1
+    counts["all"] = sum(counts.values())
 
     if status != "all":
         entries = [mf for mf in entries if mf.effective_status == status]
+
+    # Server-side pagination. "all" (or <= 0) means no limit.
+    if per_page == "all":
+        page_size = None
+    else:
+        try:
+            page_size = int(per_page)
+        except (TypeError, ValueError):
+            page_size = 20
+        if page_size <= 0:
+            page_size = None
+        else:
+            page_size = min(page_size, 500)
+            per_page = str(page_size)
+    total_count = len(entries)
+    page = max(1, int(page or 1))
+    if page_size is None:
+        page, total_pages = 1, 1
+    else:
+        total_pages = max(1, (total_count + page_size - 1) // page_size)
+        page = min(page, total_pages)
+        start = (page - 1) * page_size
+        entries = entries[start:start + page_size]
+
+    from urllib.parse import urlencode
+    base_qs = urlencode({k: v for k, v in {"status": status, "per_page": per_page}.items()
+                         if v not in ("", None)})
 
     return render(
         request=request,
@@ -1097,6 +1104,12 @@ def get_queue(
         entries=entries,
         counts=counts,
         status=status,
+        total_count=total_count,
+        page=page,
+        total_pages=total_pages,
+        per_page=per_page,
+        base_qs=base_qs,
+        q="", view="", sort="", dir="", library="", quality="", audio="", subs="",
     )
 
 
@@ -1105,6 +1118,8 @@ def activity_history(
     request: Request,
     status: str = "all",
     q: str = "",
+    page: int = 1,
+    per_page: str = "20",
     db: Session = Depends(get_db),
 ):
     """Activity -> History: processed files (completed/failed)."""
@@ -1120,13 +1135,38 @@ def activity_history(
     if q:
         query = query.filter(models.MediaFile.file_name.ilike(f"%{q}%"))
 
-    # Client-side pagination: hand EVERY matching row to the page and let the
-    # browser slice them, so the size selector can offer "all" without a
-    # server round trip. Same ordering as before (newest first).
-    entries = query.order_by(models.MediaFile.finished_at.desc()).all()
+    if per_page == "all":
+        page_size = None
+    else:
+        try:
+            page_size = int(per_page)
+        except (TypeError, ValueError):
+            page_size = 20
+        if page_size <= 0:
+            page_size = None
+        else:
+            page_size = min(page_size, 500)
+            per_page = str(page_size)
+
+    total_count = query.count()
+    page = max(1, int(page or 1))
+    if page_size is None:
+        page, total_pages = 1, 1
+    else:
+        total_pages = max(1, (total_count + page_size - 1) // page_size)
+        page = min(page, total_pages)
+
+    entries_q = query.order_by(models.MediaFile.finished_at.desc())
+    if page_size is not None:
+        entries_q = entries_q.offset((page - 1) * page_size).limit(page_size)
+    entries = entries_q.all()
+
+    from urllib.parse import urlencode
+    base_qs = urlencode({k: v for k, v in {"status": status, "q": q, "per_page": per_page}.items()
+                         if v not in ("", None)})
 
     is_hx = request.headers.get("HX-Request") == "true"
-    template_name = "_history_rows.html" if is_hx else "activities_history.html"
+    template_name = "_history_panel.html" if is_hx else "activities_history.html"
 
     return render(
         request=request,
@@ -1136,7 +1176,14 @@ def activity_history(
         entries=entries,
         status=status,
         q=q,
+        total_count=total_count,
+        page=page,
+        total_pages=total_pages,
+        per_page=per_page,
+        base_qs=base_qs,
+        view="", sort="", dir="", library="", quality="", audio="", subs="",
     )
+
 
 # -------------------------------------------------
 # BACKGROUND SCAN (non-blocking)

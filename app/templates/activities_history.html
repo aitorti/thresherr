@@ -11,10 +11,10 @@
     <div class="flex rounded-md overflow-hidden border border-slate-700">
       {% for key, label in [('all', 'history.filter_all'), ('completed', 'history.filter_completed'), ('failed', 'history.filter_failed')] %}
         {% if status == key %}
-          <a href="/activities/history?status={{ key }}&q={{ q|urlencode }}"
+          <a href="/activities/history?status={{ key }}&q={{ q|urlencode }}&per_page={{ per_page }}"
              class="px-4 py-1.5 text-sm font-semibold bg-slate-700 text-amber-300">{{ t(label) }}</a>
         {% else %}
-          <a href="/activities/history?status={{ key }}&q={{ q|urlencode }}"
+          <a href="/activities/history?status={{ key }}&q={{ q|urlencode }}&per_page={{ per_page }}"
              class="px-4 py-1.5 text-sm font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 transition-colors">{{ t(label) }}</a>
         {% endif %}
       {% endfor %}
@@ -26,32 +26,29 @@
       value="{{ q }}"
       placeholder="{{ t('history.search') }}"
       class="flex-1 min-w-[200px] max-w-xs px-3 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500"
-      hx-get="/activities/history?status={{ status }}"
+      hx-get="/activities/history?status={{ status }}&amp;per_page={{ per_page }}"
       hx-vals='{"page": 1}'
       hx-trigger="keyup changed delay:400ms"
-      hx-target="#history-table"
+      hx-target="#history-panel"
       hx-swap="innerHTML"
       hx-push-url="true">
+    <form method="get" action="/activities/history" class="flex items-center gap-1.5 text-xs text-slate-500">
+      <input type="hidden" name="status" value="{{ status }}">
+      <input type="hidden" name="q" value="{{ q }}">
+      <select name="per_page" onchange="this.form.submit()"
+              class="px-2 py-1 rounded-md bg-slate-800 border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500"
+              title="{{ t('page.per_page') }}">
+        {% for n in [10, 20, 30, 50, 100] %}
+          <option value="{{ n }}" {% if per_page == n|string %}selected{% endif %}>{{ n }}</option>
+        {% endfor %}
+        <option value="all" {% if per_page == 'all' %}selected{% endif %}>{{ t('page.all') }}</option>
+      </select>
+    </form>
   </div>
 
   <!-- History table -->
-  <div class="rounded-lg border border-slate-700 bg-slate-900 overflow-hidden" data-paginate data-page-key="history">
-    <table class="w-full text-left">
-      <thead>
-        <tr class="bg-slate-800/80 text-[10px] uppercase tracking-widest text-slate-400">
-          <th class="py-2 px-3 font-bold">{{ t('history.col.time') }}</th>
-          <th class="py-2 px-3 font-bold">{{ t('history.col.file') }}</th>
-          <th class="py-2 px-3 font-bold">{{ t('history.col.library') }}</th>
-          <th class="py-2 px-3 font-bold text-right">{{ t('history.col.original') }}</th>
-          <th class="py-2 px-3 font-bold text-right">{{ t('history.col.final') }}</th>
-          <th class="py-2 px-3 font-bold text-right">{{ t('history.col.saved') }}</th>
-          <th class="py-2 px-3 font-bold text-center">{{ t('history.col.status') }}</th>
-        </tr>
-      </thead>
-      <tbody id="history-table">
-        {% include "_history_rows.html" %}
-      </tbody>
-    </table>
+  <div id="history-panel">
+    {% include "_history_panel.html" %}
   </div>
 </div>
 {% endblock %}

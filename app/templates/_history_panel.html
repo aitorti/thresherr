@@ -1,0 +1,19 @@
+<div class="rounded-lg border border-slate-700 bg-slate-900 overflow-hidden">
+  <table class="w-full text-left">
+    <thead>
+      <tr class="bg-slate-800/80 text-[10px] uppercase tracking-widest text-slate-400">
+        <th class="py-2 px-3 font-bold">{{ t('history.col.time') }}</th>
+        <th class="py-2 px-3 font-bold">{{ t('history.col.file') }}</th>
+        <th class="py-2 px-3 font-bold">{{ t('history.col.library') }}</th>
+        <th class="py-2 px-3 font-bold text-right">{{ t('history.col.original') }}</th>
+        <th class="py-2 px-3 font-bold text-right">{{ t('history.col.final') }}</th>
+        <th class="py-2 px-3 font-bold text-right">{{ t('history.col.saved') }}</th>
+        <th class="py-2 px-3 font-bold text-center">{{ t('history.col.status') }}</th>
+      </tr>
+    </thead>
+    <tbody id="history-table">
+      {% include "_history_rows.html" %}
+    </tbody>
+  </table>
+</div>
+{% include "_pagination.html" %}
