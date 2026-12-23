@@ -70,7 +70,8 @@
 {# ------------------------------------------------------------------ #}
 {# Toolbar: view toggle + sorting + filters                            #}
 {# ------------------------------------------------------------------ #}
-<form method="get" action="/" class="flex flex-wrap items-center gap-3 mb-4">
+<div id="dashboard-content">
+<form id="dashFilters" method="get" action="/" class="flex flex-wrap items-center gap-3 mb-4">
   <input type="hidden" name="q" value="{{ q }}">
 
   <!-- View toggle -->
@@ -87,7 +88,7 @@
   </div>
 
   <!-- Sort -->
-  <select name="sort" onchange="this.form.submit()"
+  <select name="sort" onchange="this.form.requestSubmit()"
           class="px-2 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
     {% for key in ['title', 'year', 'size', 'status', 'library', 'resolution'] %}
       <option value="{{ key }}" {% if sort == key %}selected{% endif %}>{{ t('sort.' ~ key) }}</option>
@@ -96,7 +97,7 @@
   <button type="submit" name="dir" value="{{ 'asc' if dir == 'desc' else 'desc' }}"
           class="px-2.5 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-sm text-slate-300 hover:bg-slate-700 transition-colors"
           title="{{ t('sort.direction') }}">{{ '▲' if dir == 'asc' else '▼' }}</button>
-  <select name="per_page" onchange="this.form.submit()"
+  <select name="per_page" onchange="this.form.requestSubmit()"
           class="px-2 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500"
           title="{{ t('page.per_page') }}">
     {% for n in [10, 20, 30, 50, 100] %}
@@ -107,35 +108,35 @@
 
 
   <!-- Filters -->
-  <select name="status" onchange="this.form.submit()" class="px-2 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
+  <select name="status" onchange="this.form.requestSubmit()" class="px-2 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
     <option value="all" {% if status == 'all' %}selected{% endif %}>{{ t('filter.status') }}: {{ t('filter.all') }}</option>
     {% for key in ['pending', 'queued', 'processing', 'completed', 'failed'] %}
       <option value="{{ key }}" {% if status == key %}selected{% endif %}>{{ t('status.' ~ key) }}</option>
     {% endfor %}
   </select>
 
-  <select name="library" onchange="this.form.submit()" class="px-2 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
+  <select name="library" onchange="this.form.requestSubmit()" class="px-2 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
     <option value="">{{ t('filter.library') }}: {{ t('filter.all') }}</option>
     {% for lib in libraries %}
       <option value="{{ lib.id }}" {% if library == lib.id|string %}selected{% endif %}>{{ lib.name }}</option>
     {% endfor %}
   </select>
 
-  <select name="quality" onchange="this.form.submit()" class="px-2 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
+  <select name="quality" onchange="this.form.requestSubmit()" class="px-2 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
     <option value="">{{ t('filter.quality') }}: {{ t('filter.all') }}</option>
     {% for res in resolutions %}
       <option value="{{ res }}" {% if quality == res %}selected{% endif %}>{{ res }}</option>
     {% endfor %}
   </select>
 
-  <select name="audio" onchange="this.form.submit()" class="px-2 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
+  <select name="audio" onchange="this.form.requestSubmit()" class="px-2 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
     <option value="">{{ t('filter.audio') }}: {{ t('filter.all') }}</option>
     {% for lang in audio_langs %}
       <option value="{{ lang }}" {% if audio == lang %}selected{% endif %}>{{ lang }}</option>
     {% endfor %}
   </select>
 
-  <select name="subs" onchange="this.form.submit()" class="px-2 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
+  <select name="subs" onchange="this.form.requestSubmit()" class="px-2 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
     <option value="">{{ t('filter.subs') }}: {{ t('filter.all') }}</option>
     {% for lang in sub_langs %}
       <option value="{{ lang }}" {% if subs == lang %}selected{% endif %}>{{ lang }}</option>
@@ -157,7 +158,7 @@
         <tr>
           {% for key, label in [('title', 'dash.col.title'), ('year', 'dash.col.year'), ('library', 'dash.col.library'), ('resolution', 'dash.col.resolution'), ('size', 'dash.col.orig_size')] %}
           <th class="px-4 py-3 font-bold whitespace-nowrap">
-            <button type="submit" name="sort" value="{{ key }}" class="sort-btn">
+            <button type="submit" name="sort" value="{{ key }}" form="dashFilters" class="sort-btn">
               {{ t(label) }}{% if sort == key %} {{ '▲' if dir == 'asc' else '▼' }}{% endif %}
             </button>
           </th>
@@ -312,6 +313,7 @@
 </div>
 {% include "_pagination.html" %}
 {% endif %}
+</div>
 
 <!-- Inspect Streams Modal -->
 <div id="inspect-streams-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70">
@@ -1088,6 +1090,66 @@
 
     modal.addEventListener("click", (e) => {
       if (e.target === modal) closeModal();
+    });
+  })();
+</script>
+
+
+<script>
+  // Progressive enhancement: filters, sort, view and pagination swap only
+  // #dashboard-content via fetch, keeping the rest of the page and its
+  // listeners alive (no full reload).
+  (() => {
+    const DASH_PATH = "/";
+    async function load(url, push) {
+      try {
+        const res = await fetch(url, { headers: { "X-Requested-With": "fetch" } });
+        if (!res.ok) { window.location.href = url; return; }
+        const html = await res.text();
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const fresh = doc.getElementById("dashboard-content");
+        const cur = document.getElementById("dashboard-content");
+        if (!fresh || !cur) { window.location.href = url; return; }
+        cur.replaceWith(fresh);
+        if (push) history.pushState({}, "", url);
+        try {
+          const u = new URL(url, window.location.origin);
+          const v = u.searchParams.get("view");
+          if (v) localStorage.setItem("thresherr.view", v);
+        } catch (e) {}
+      } catch (err) {
+        window.location.href = url;
+      }
+    }
+    document.addEventListener("submit", (e) => {
+      const form = e.target;
+      if (!(form instanceof HTMLFormElement)) return;
+      if (!form.closest("#dashboard-content")) return;
+      const method = (form.getAttribute("method") || "get").toLowerCase();
+      if (method !== "get") return;
+      const action = form.getAttribute("action") || DASH_PATH;
+      const base = new URL(action, window.location.origin);
+      if (base.pathname !== DASH_PATH) return;
+      e.preventDefault();
+      let fd;
+      try { fd = new FormData(form, e.submitter || undefined); }
+      catch (_) { fd = new FormData(form); if (e.submitter && e.submitter.name) fd.append(e.submitter.name, e.submitter.value || ""); }
+      const params = new URLSearchParams();
+      for (const [k, v] of fd.entries()) { if (v !== "") params.append(k, v); }
+      load(base.pathname + (params.toString() ? "?" + params.toString() : ""), true);
+    });
+    document.addEventListener("click", (e) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = e.target && e.target.closest ? e.target.closest("#dashboard-content a[href]") : null;
+      if (!a) return;
+      const url = new URL(a.href, window.location.origin);
+      if (url.pathname !== DASH_PATH) return;
+      e.preventDefault();
+      load(url.pathname + url.search, true);
+    });
+    window.addEventListener("popstate", () => {
+      if (window.location.pathname !== DASH_PATH) return;
+      load(window.location.pathname + window.location.search, false);
     });
   })();
 </script>
