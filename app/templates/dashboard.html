@@ -96,6 +96,15 @@
   <button type="submit" name="dir" value="{{ 'asc' if dir == 'desc' else 'desc' }}"
           class="px-2.5 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-sm text-slate-300 hover:bg-slate-700 transition-colors"
           title="{{ t('sort.direction') }}">{{ '▲' if dir == 'asc' else '▼' }}</button>
+  <select name="per_page" onchange="this.form.submit()"
+          class="px-2 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500"
+          title="{{ t('page.per_page') }}">
+    {% for n in [10, 20, 30, 50, 100] %}
+      <option value="{{ n }}" {% if per_page == n|string %}selected{% endif %}>{{ n }}</option>
+    {% endfor %}
+    <option value="all" {% if per_page == 'all' %}selected{% endif %}>{{ t('page.all') }}</option>
+  </select>
+
 
   <!-- Filters -->
   <select name="status" onchange="this.form.submit()" class="px-2 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
@@ -134,14 +143,14 @@
   </select>
 
   <a href="/" class="text-xs text-slate-500 hover:text-slate-300 underline">✕ {{ t('search.clear') }}</a>
-  <span class="text-xs text-slate-500">{{ t('dash.count', count=media_files|length) }}</span>
+  <span class="text-xs text-slate-500">{{ t('dash.count', count=total_count) }}</span>
 </form>
 
 {# ------------------------------------------------------------------ #}
 {# TABLE VIEW                                                          #}
 {# ------------------------------------------------------------------ #}
 {% if view == 'table' %}
-<div class="bg-slate-800 rounded-xl border border-slate-700 shadow-2xl overflow-hidden mb-12" data-paginate data-page-key="dashboard">
+<div class="bg-slate-800 rounded-xl border border-slate-700 shadow-2xl overflow-hidden mb-12">
   <div class="overflow-x-auto">
     <table class="w-full text-left border-collapse" id="mediaTable">
       <thead class="bg-slate-900/80 text-slate-500 uppercase text-[11px] tracking-widest border-b border-slate-700">
@@ -213,13 +222,14 @@
     </table>
   </div>
 </div>
+{% include "_pagination.html" %}
 {% endif %}
 
 {# ------------------------------------------------------------------ #}
 {# POSTERS VIEW                                                        #}
 {# ------------------------------------------------------------------ #}
 {% if view == 'posters' %}
-<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 mb-12" data-paginate data-page-key="dashboard">
+<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 mb-12">
   {% for file in media_files %}
   <div class="bg-slate-900 rounded-xl border border-slate-700 overflow-hidden hover:border-slate-500 transition-colors flex flex-col" data-page-row
        data-media-id="{{ file.id }}"
@@ -256,13 +266,14 @@
   <div class="col-span-full py-10 text-center text-sm text-slate-500">{{ t('dash.empty') }}</div>
   {% endfor %}
 </div>
+{% include "_pagination.html" %}
 {% endif %}
 
 {# ------------------------------------------------------------------ #}
 {# OVERVIEW VIEW                                                       #}
 {# ------------------------------------------------------------------ #}
 {% if view == 'overview' %}
-<div class="space-y-3 mb-12" data-paginate data-page-key="dashboard">
+<div class="space-y-3 mb-12">
   {% for file in media_files %}
   <div class="flex gap-4 bg-slate-900 rounded-xl border border-slate-700 p-3 hover:border-slate-500 transition-colors" data-page-row
        data-media-id="{{ file.id }}"
@@ -299,6 +310,7 @@
   <div class="py-10 text-center text-sm text-slate-500">{{ t('dash.empty') }}</div>
   {% endfor %}
 </div>
+{% include "_pagination.html" %}
 {% endif %}
 
 <!-- Inspect Streams Modal -->

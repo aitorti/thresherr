@@ -1,0 +1,26 @@
+{% if total_pages is defined and total_count %}
+<div class="flex flex-wrap items-center gap-2 px-3 py-2 text-xs text-slate-500 border-t border-slate-700 bg-slate-900/30 rounded-b-xl mb-12">
+  <span class="font-mono text-slate-300">{{ total_count }} · {{ t('page.page_of', page=page, total=total_pages) }}</span>
+  <span class="ml-auto flex items-center gap-1.5">
+    {% if page > 1 %}
+      <a href="/?{{ base_qs }}&page={{ page - 1 }}" class="px-2 py-0.5 rounded border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700" title="{{ t('page.prev') }}" aria-label="{{ t('page.prev') }}">‹</a>
+    {% else %}
+      <span class="px-2 py-0.5 rounded border border-slate-700 bg-slate-800 text-slate-600 opacity-40">‹</span>
+    {% endif %}
+    <form method="get" action="/" class="inline-flex items-center gap-1">
+      {% for k, v in {'q': q, 'view': view, 'sort': sort, 'dir': dir, 'status': status, 'library': library, 'quality': quality, 'audio': audio, 'subs': subs, 'per_page': per_page}.items() %}
+        {% if v not in ('', none) %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}
+      {% endfor %}
+      <input type="number" name="page" min="1" max="{{ total_pages }}" value="{{ page }}"
+             class="px-1.5 py-0.5 rounded border border-slate-700 bg-slate-800 text-slate-200 text-center focus:outline-none focus:border-amber-500"
+             style="width: 3.5rem" title="{{ t('page.jump') }}" aria-label="{{ t('page.jump') }}">
+      <button type="submit" class="px-2 py-0.5 rounded border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700" title="{{ t('page.jump') }}">→</button>
+    </form>
+    {% if page < total_pages %}
+      <a href="/?{{ base_qs }}&page={{ page + 1 }}" class="px-2 py-0.5 rounded border border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700" title="{{ t('page.next') }}" aria-label="{{ t('page.next') }}">›</a>
+    {% else %}
+      <span class="px-2 py-0.5 rounded border border-slate-700 bg-slate-800 text-slate-600 opacity-40">›</span>
+    {% endif %}
+  </span>
+</div>
+{% endif %}

@@ -627,6 +627,8 @@ def dashboard(
     quality: str = "",
     audio: str = "",
     subs: str = "",
+    page: int = 1,
+    per_page: str = "20",
     db: Session = Depends(get_db),
 ):
     """Monitored media files — Radarr-style: view toggle, sorting, filters."""
@@ -654,8 +656,7 @@ def dashboard(
     if subs:
         query = query.filter(models.MediaFile.subtitle_languages.ilike(f"%{subs}%"))
 
-    media_files = query.order_by(models.MediaFile.id.desc()).all()
-    for mf in media_files:
+    def _prepare(mf):
         mf.has_stream_overrides = mf.stream_overrides is not None
         mf.year = naming.extract_year(mf.file_name)
         _set_display_languages(mf)
@@ -668,16 +669,25 @@ def dashboard(
             and compliance.compliance_from_summary(mf, mf.library.profile)
         )
         mf.effective_status = "completed" if mf.profile_compliant else mf.status
+        return mf
 
-    # Status filter uses the EFFECTIVE state (compliant pending files show
-    # up under Completed, not Pending)
-    if status != "all":
-        media_files = [mf for mf in media_files if mf.effective_status == status]
+    # Server-side pagination. "all" (or <= 0) means no limit.
+    if per_page == "all":
+        page_size = None
+    else:
+        try:
+            page_size = int(per_page)
+        except (TypeError, ValueError):
+            page_size = 20
+        if page_size <= 0:
+            page_size = None
+        else:
+            page_size = min(page_size, 500)
+            per_page = str(page_size)
 
-    # Sorting (year is computed in Python, so sort here)
-    def sort_key(f):
+    def _sort_key(f):
         if sort == "title":
-            return f.file_name.lower()
+            return (f.file_name or "").lower()
         if sort == "year":
             return f.year or ""
         if sort == "size":
@@ -688,9 +698,56 @@ def dashboard(
             return f.library.name.lower() if f.library else ""
         if sort == "resolution":
             return f.resolution or ""
-        return f.file_name.lower()
+        return (f.file_name or "").lower()
 
-    media_files.sort(key=sort_key, reverse=(dir == "desc"))
+    sql_sort = sort in ("title", "size", "library", "resolution")
+    if status == "all" and sql_sort:
+        total_count = query.count()
+        page = max(1, int(page or 1))
+        if page_size is None:
+            page, total_pages = 1, 1
+        else:
+            total_pages = max(1, (total_count + page_size - 1) // page_size)
+            page = min(page, total_pages)
+        if sort == "title":
+            order_expr = func.lower(models.MediaFile.file_name)
+        elif sort == "size":
+            order_expr = func.coalesce(models.MediaFile.size_original, 0)
+        elif sort == "resolution":
+            order_expr = func.coalesce(models.MediaFile.resolution, "")
+        else:
+            query = query.join(models.Library, models.MediaFile.library_id == models.Library.id)
+            order_expr = func.lower(models.Library.name)
+        query = query.order_by(
+            order_expr.desc() if dir == "desc" else order_expr.asc(),
+            models.MediaFile.id.desc(),
+        )
+        if page_size is not None:
+            query = query.offset((page - 1) * page_size).limit(page_size)
+        media_files = [_prepare(mf) for mf in query.all()]
+    else:
+        media_files = [_prepare(mf) for mf in query.order_by(models.MediaFile.id.desc()).all()]
+        # Status filter uses the EFFECTIVE state (compliant pending files show
+        # up under Completed, not Pending)
+        if status != "all":
+            media_files = [mf for mf in media_files if mf.effective_status == status]
+        media_files.sort(key=_sort_key, reverse=(dir == "desc"))
+        total_count = len(media_files)
+        page = max(1, int(page or 1))
+        if page_size is None:
+            page, total_pages = 1, 1
+        else:
+            total_pages = max(1, (total_count + page_size - 1) // page_size)
+            page = min(page, total_pages)
+            start = (page - 1) * page_size
+            media_files = media_files[start:start + page_size]
+
+    from urllib.parse import urlencode
+    base_qs = urlencode({k: v for k, v in {
+        "q": q, "view": view, "sort": sort, "dir": dir, "status": status,
+        "library": library, "quality": quality, "audio": audio, "subs": subs,
+        "per_page": per_page,
+    }.items() if v not in ("", None)})
 
     # Filter options (derived from real data)
     libraries = db.query(models.Library).order_by(models.Library.name).all()
@@ -704,7 +761,7 @@ def dashboard(
     audio_langs = sorted(
         {
             lang.strip()
-            for row in db.query(models.MediaFile.audio_languages).all()
+            for row in db.query(models.MediaFile.audio_languages).distinct().all()
             if row[0]
             for lang in row[0].split(",")
         }
@@ -712,7 +769,7 @@ def dashboard(
     sub_langs = sorted(
         {
             lang.strip()
-            for row in db.query(models.MediaFile.subtitle_languages).all()
+            for row in db.query(models.MediaFile.subtitle_languages).distinct().all()
             if row[0]
             for lang in row[0].split(",")
         }
@@ -725,6 +782,11 @@ def dashboard(
         db=db,
         **stats,
         media_files=media_files,
+        total_count=total_count,
+        page=page,
+        total_pages=total_pages,
+        per_page=per_page,
+        base_qs=base_qs,
         q=q,
         view=view,
         sort=sort,
@@ -739,6 +801,7 @@ def dashboard(
         audio_langs=audio_langs,
         sub_langs=sub_langs,
     )
+
 
 # --- WORKGIN WITH PROFILES ---
 
