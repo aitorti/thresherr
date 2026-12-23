@@ -616,7 +616,7 @@ def compute_global_stats(db: Session) -> dict:
 # 4. Routes
 
 @app.get("/", response_class=HTMLResponse)
-async def dashboard(
+def dashboard(
     request: Request,
     q: str = "",
     view: str = "table",
@@ -767,7 +767,7 @@ def _profile_validation_problems(name: str, container: str, video_codec: str,
 
 
 @app.get("/profiles", response_class=HTMLResponse)
-async def get_profiles(request: Request, db: Session = Depends(get_db)):
+def get_profiles(request: Request, db: Session = Depends(get_db)):
     stats = compute_global_stats(db)
     profiles = db.query(models.Profile).all()
     return render(
@@ -782,7 +782,7 @@ async def get_profiles(request: Request, db: Session = Depends(get_db)):
 
 
 @app.post("/profiles")
-async def create_profile(
+def create_profile(
     name: str = Form(...),
     video_codec: str = Form(...),
     container: str = Form(...),
@@ -820,7 +820,7 @@ async def create_profile(
     return RedirectResponse(url="/profiles", status_code=303)
 
 @app.get("/profiles/{profile_id}/edit", response_class=HTMLResponse)
-async def edit_profile_page(profile_id: int, request: Request,
+def edit_profile_page(profile_id: int, request: Request,
                             db: Session = Depends(get_db)):
     """Edit form for an existing profile (same page, pre-filled)."""
     profile = (
@@ -842,7 +842,7 @@ async def edit_profile_page(profile_id: int, request: Request,
 
 
 @app.post("/profiles/{profile_id}/edit")
-async def update_profile(
+def update_profile(
     profile_id: int,
     name: str = Form(...),
     video_codec: str = Form(...),
@@ -921,7 +921,7 @@ def media_poster(media_id: int, db: Session = Depends(get_db)):
 
 
 @app.get("/libraries", response_class=HTMLResponse)
-async def get_libraries(request: Request, db: Session = Depends(get_db)):
+def get_libraries(request: Request, db: Session = Depends(get_db)):
     stats = compute_global_stats(db)
     libraries = db.query(models.Library).all()
     profiles = db.query(models.Profile).all()
@@ -935,7 +935,7 @@ async def get_libraries(request: Request, db: Session = Depends(get_db)):
     )
 
 @app.post("/libraries")
-async def add_library(
+def add_library(
     name: str = Form(...),
     media_path: str = Form(...),
     temp_path: str = Form(...),
@@ -956,13 +956,13 @@ async def add_library(
 # --- WORKING WITH QUEUED FILES ---
 
 @app.get("/queue", include_in_schema=False)
-async def queue_redirect():
+def queue_redirect():
     """Legacy /queue -> Activities -> Queue."""
     return RedirectResponse(url="/activities/queue", status_code=303)
 
 
 @app.get("/activities/queue", response_class=HTMLResponse)
-async def get_queue(
+def get_queue(
     request: Request,
     status: str = "all",
     db: Session = Depends(get_db),
@@ -1038,7 +1038,7 @@ async def get_queue(
 
 
 @app.get("/activities/history", response_class=HTMLResponse)
-async def activity_history(
+def activity_history(
     request: Request,
     status: str = "all",
     q: str = "",
@@ -1128,7 +1128,7 @@ def _start_scan_background() -> bool:
 
 
 @app.get("/system/tasks/scan/status", response_class=HTMLResponse)
-async def scan_status_fragment(request: Request, db: Session = Depends(get_db)):
+def scan_status_fragment(request: Request, db: Session = Depends(get_db)):
     """HTMX fragment: live scan progress (polled by System -> Tasks)."""
     return render(
         request=request,
@@ -1139,7 +1139,7 @@ async def scan_status_fragment(request: Request, db: Session = Depends(get_db)):
 
 
 @app.get("/scan")
-async def manual_scan(request: Request):
+def manual_scan(request: Request):
     started = _start_scan_background()
     ui_logger.info(
         "Manual scan %s",
@@ -1152,7 +1152,7 @@ async def manual_scan(request: Request):
 # --- DELETE PROFILES & LIBRARIES ---
 
 @app.post("/profiles/{profile_id}/delete")
-async def delete_profile(profile_id: int, db: Session = Depends(get_db)):
+def delete_profile(profile_id: int, db: Session = Depends(get_db)):
     profile = db.query(models.Profile).filter(models.Profile.id == profile_id).first()
     if profile:
         db.delete(profile)
@@ -1161,7 +1161,7 @@ async def delete_profile(profile_id: int, db: Session = Depends(get_db)):
     return RedirectResponse(url="/profiles", status_code=303)
 
 @app.post("/libraries/{library_id}/delete")
-async def delete_library(library_id: int, db: Session = Depends(get_db)):
+def delete_library(library_id: int, db: Session = Depends(get_db)):
     library = db.query(models.Library).filter(models.Library.id == library_id).first()
     if library:
         db.delete(library)
@@ -1214,7 +1214,7 @@ def _sync_language_summary(media, inspection: dict, db: Session) -> None:
 
 
 @app.post("/queue/{media_id}/enqueue")
-async def enqueue_media(media_id: int, request: Request, db: Session = Depends(get_db)):
+def enqueue_media(media_id: int, request: Request, db: Session = Depends(get_db)):
     media = db.query(models.MediaFile).filter(models.MediaFile.id == media_id).first()
     if not media or media.status != "pending":
         return RedirectResponse(url=request.headers.get("referer", "/"), status_code=303)
@@ -1297,7 +1297,7 @@ async def enqueue_media(media_id: int, request: Request, db: Session = Depends(g
     return RedirectResponse(url=request.headers.get("referer", "/"), status_code=303)
 
 @app.post("/queue/{media_id}/dequeue")
-async def dequeue_media(media_id: int, request: Request, db: Session = Depends(get_db)):
+def dequeue_media(media_id: int, request: Request, db: Session = Depends(get_db)):
     media = db.query(models.MediaFile).filter(models.MediaFile.id == media_id).first()
     if media and media.status == "queued":
         media.status = "pending"
@@ -1306,7 +1306,7 @@ async def dequeue_media(media_id: int, request: Request, db: Session = Depends(g
     return RedirectResponse(url=request.headers.get("referer", "/"), status_code=303,)
 
 @app.post("/queue/{media_id}/rescan")
-async def rescan_media(media_id: int, request: Request, db: Session = Depends(get_db)):
+def rescan_media(media_id: int, request: Request, db: Session = Depends(get_db)):
     media = (db.query(models.MediaFile).filter(models.MediaFile.id == media_id).first())
     if media and media.status in ("completed", "failed"):
         # A completed file that already matches the profile is NOT
@@ -1339,7 +1339,7 @@ async def rescan_media(media_id: int, request: Request, db: Session = Depends(ge
     return RedirectResponse(url=request.headers.get("referer", "/"), status_code=303,)
 
 @app.post("/queue/{media_id}/refresh-metadata")
-async def refresh_media_metadata(media_id: int, request: Request, db: Session = Depends(get_db)):
+def refresh_media_metadata(media_id: int, request: Request, db: Session = Depends(get_db)):
     """Force a fresh ffprobe and refresh ONLY the summary card of a file.
 
     Does NOT touch status, the queue or any processing timestamp: it just
@@ -1378,7 +1378,7 @@ async def refresh_media_metadata(media_id: int, request: Request, db: Session = 
 
 # --- COUNTING FILES ---
 @app.get("/libraries/{library_id}/enqueue/preview")
-async def preview_enqueue_library(library_id: int, db: Session = Depends(get_db)):
+def preview_enqueue_library(library_id: int, db: Session = Depends(get_db)):
     media_files = (
         db.query(models.MediaFile)
         .options(
@@ -1398,7 +1398,7 @@ async def preview_enqueue_library(library_id: int, db: Session = Depends(get_db)
     return {"affected_files": affected}
 
 @app.get("/libraries/{library_id}/dequeue/preview")
-async def preview_dequeue_library(library_id: int, db: Session = Depends(get_db)):
+def preview_dequeue_library(library_id: int, db: Session = Depends(get_db)):
     count = (
         db.query(func.count(models.MediaFile.id))
         .filter(
@@ -1411,7 +1411,7 @@ async def preview_dequeue_library(library_id: int, db: Session = Depends(get_db)
     return {"affected_files": count}
 
 @app.get("/libraries/{library_id}/rescan/preview")
-async def preview_rescan_library(library_id: int, db: Session = Depends(get_db)):
+def preview_rescan_library(library_id: int, db: Session = Depends(get_db)):
     media_files = (
         db.query(models.MediaFile)
         .options(
@@ -1436,7 +1436,7 @@ async def preview_rescan_library(library_id: int, db: Session = Depends(get_db))
 # --- BATCH UPDATES ---
 
 @app.post("/libraries/{library_id}/enqueue")
-async def enqueue_library(
+def enqueue_library(
     library_id: int,
     request: Request,
     db: Session = Depends(get_db),
@@ -1504,7 +1504,7 @@ async def enqueue_library(
     )
 
 @app.post("/libraries/{library_id}/dequeue")
-async def dequeue_library(
+def dequeue_library(
     library_id: int,
     request: Request,
     db: Session = Depends(get_db),
@@ -1526,7 +1526,7 @@ async def dequeue_library(
     )
 
 @app.post("/libraries/{library_id}/rescan")
-async def rescan_library(
+def rescan_library(
     library_id: int,
     request: Request,
     db: Session = Depends(get_db),
@@ -1580,7 +1580,7 @@ async def rescan_library(
     )
 
 @app.post("/libraries/{library_id}/refresh-metadata")
-async def refresh_library_metadata(
+def refresh_library_metadata(
     library_id: int,
     request: Request,
     db: Session = Depends(get_db),
@@ -1636,7 +1636,7 @@ async def refresh_library_metadata(
 # -------------------------------------------------
 
 @app.get("/api/search")
-async def global_search(
+def global_search(
     q: str = "",
     limit: int = 10,
     db: Session = Depends(get_db),
@@ -1714,7 +1714,7 @@ def _set_display_languages(mf) -> None:
 
 
 @app.get("/api/media/status")
-async def get_media_status(
+def get_media_status(
     status: str | None = Query(None),
     library: int | None = Query(None),
     q: str | None = Query(None),
@@ -1743,7 +1743,7 @@ async def get_media_status(
 # --- DASHBOARD ROW DATA POLLING API ---
 
 @app.get("/api/media/{media_id}/row")
-async def get_media_row(media_id: int, db: Session = Depends(get_db)):
+def get_media_row(media_id: int, db: Session = Depends(get_db)):
     """
     Returns the full set of dashboard-visible fields for a single MediaFile.
     Used to refresh a table row when processing is completed.
@@ -1810,7 +1810,7 @@ async def get_media_row(media_id: int, db: Session = Depends(get_db)):
 # --- DASHBOARD STATS POLLING API ---
 
 @app.get("/api/dashboard/stats")
-async def get_dashboard_stats(db: Session = Depends(get_db)):
+def get_dashboard_stats(db: Session = Depends(get_db)):
     """
     Lightweight endpoint used by the dashboard polling logic.
     Returns global storage statistics as JSON.
@@ -1894,7 +1894,7 @@ def list_directories(base_key: str, path: str | None = None):
 
 
 @app.get("/api/browse/media")
-async def browse_media(path: str | None = Query(default=None)):
+def browse_media(path: str | None = Query(default=None)):
     """
     Browse directories inside /media
     """
@@ -1902,7 +1902,7 @@ async def browse_media(path: str | None = Query(default=None)):
 
 
 @app.get("/api/browse/temp")
-async def browse_temp(path: str | None = Query(default=None)):
+def browse_temp(path: str | None = Query(default=None)):
     """
     Browse directories inside /temp
     """
@@ -1913,7 +1913,7 @@ async def browse_temp(path: str | None = Query(default=None)):
 # -------------------------------------------------
 
 @app.get("/api/media/{media_id}/ffprobe")
-async def get_media_ffprobe(media_id: int, db: Session = Depends(get_db)):
+def get_media_ffprobe(media_id: int, db: Session = Depends(get_db)):
     """
     Returns full ffprobe JSON output for a media file.
     Used for manual stream inspection and overrides.
@@ -2235,7 +2235,7 @@ def _detect_audio_language_whisper(file_path: str, stream_index: int, base_url: 
 
 
 @app.post("/api/media/{media_id}/auto-detect-language")
-async def auto_detect_language(media_id: int, db: Session = Depends(get_db)):
+def auto_detect_language(media_id: int, db: Session = Depends(get_db)):
     """
     On-demand cascade for a single file (inspect modal button):
     Whisper for und audio streams, fastText for und text subtitles.
@@ -2321,7 +2321,7 @@ async def auto_detect_language(media_id: int, db: Session = Depends(get_db)):
 # STREAM LANGUAGE OVERRIDES (UI / MANUAL EDITING)
 # -------------------------------------------------
 @app.get("/api/media/{media_id}/stream-overrides")
-async def get_stream_overrides(media_id: int, db: Session = Depends(get_db)):
+def get_stream_overrides(media_id: int, db: Session = Depends(get_db)):
     """
     Returns saved per-stream language overrides for a media file.
     """
@@ -2465,7 +2465,7 @@ def _madrid_day_bounds(date_str: str) -> tuple[datetime, datetime] | None:
 
 
 @app.get("/system/logs", response_class=HTMLResponse)
-async def system_logs(
+def system_logs(
     request: Request,
     level: str = "all",
     q: str = "",
@@ -2567,7 +2567,7 @@ def _read_tail(path: str, max_bytes: int) -> str:
 
 
 @app.get("/system/logfiles", response_class=HTMLResponse)
-async def system_logfiles(request: Request, db: Session = Depends(get_db)):
+def system_logfiles(request: Request, db: Session = Depends(get_db)):
     stats = compute_global_stats(db)
     fmt_dt = _make_fmt_dt(db)
     files = [
@@ -2585,7 +2585,7 @@ async def system_logfiles(request: Request, db: Session = Depends(get_db)):
 
 
 @app.get("/system/logfiles/view/{file_name}", response_class=HTMLResponse)
-async def view_log_file(file_name: str, request: Request, db: Session = Depends(get_db)):
+def view_log_file(file_name: str, request: Request, db: Session = Depends(get_db)):
     name = _safe_log_file_name(file_name)
     path = os.path.join(LOG_DIR, name)
     if not os.path.exists(path):
@@ -2604,7 +2604,7 @@ async def view_log_file(file_name: str, request: Request, db: Session = Depends(
 
 
 @app.get("/system/logfiles/download/{file_name}")
-async def download_log_file(file_name: str):
+def download_log_file(file_name: str):
     name = _safe_log_file_name(file_name)
     path = os.path.join(LOG_DIR, name)
     if not os.path.exists(path):
@@ -2613,7 +2613,7 @@ async def download_log_file(file_name: str):
 
 
 @app.post("/system/logfiles/delete/{file_name}")
-async def delete_log_file(file_name: str):
+def delete_log_file(file_name: str):
     name = _safe_log_file_name(file_name)
     path = os.path.join(LOG_DIR, name)
     if not os.path.exists(path):
@@ -2631,7 +2631,7 @@ async def delete_log_file(file_name: str):
 # (same philosophy as Radarr/Sonarr System -> Status).
 
 @app.get("/system/status", response_class=HTMLResponse)
-async def system_status(request: Request, db: Session = Depends(get_db)):
+def system_status(request: Request, db: Session = Depends(get_db)):
     stats = compute_global_stats(db)
     fmt_dt = _make_fmt_dt(db)
     ws = health.worker_state(db)
@@ -2666,7 +2666,7 @@ async def system_status(request: Request, db: Session = Depends(get_db)):
 # records its outcome in the settings table for the Tasks page.
 
 @app.get("/system/tasks", response_class=HTMLResponse)
-async def system_tasks(request: Request, db: Session = Depends(get_db)):
+def system_tasks(request: Request, db: Session = Depends(get_db)):
     stats = compute_global_stats(db)
     fmt_dt = _make_fmt_dt(db)
     return render(
@@ -2683,7 +2683,7 @@ async def system_tasks(request: Request, db: Session = Depends(get_db)):
 
 
 @app.post("/system/tasks/scan/execute")
-async def execute_scan_task():
+def execute_scan_task():
     started = _start_scan_background()
     msg = "Scan started in background" if started else "Scan already running"
     return RedirectResponse(
@@ -2692,7 +2692,7 @@ async def execute_scan_task():
 
 
 @app.post("/system/tasks/recycle/execute")
-async def execute_recycle_task(db: Session = Depends(get_db)):
+def execute_recycle_task(db: Session = Depends(get_db)):
     out = tasks.run_recycle_cleanup(db)
     ui_logger.info("Task recycle executed: %s", out["result"])
     return RedirectResponse(
@@ -2701,7 +2701,7 @@ async def execute_recycle_task(db: Session = Depends(get_db)):
 
 
 @app.post("/system/tasks/backup/execute")
-async def execute_backup_task(db: Session = Depends(get_db)):
+def execute_backup_task(db: Session = Depends(get_db)):
     try:
         out = _run_backup_now(db)
         result = f"backup created: {os.path.basename(out['path'])}"
@@ -2715,7 +2715,7 @@ async def execute_backup_task(db: Session = Depends(get_db)):
 
 
 @app.post("/system/tasks/scan/config")
-async def save_scan_config(
+def save_scan_config(
     scan_interval_hours: str = Form("0"),
     db: Session = Depends(get_db),
 ):
@@ -2758,7 +2758,7 @@ def _connect_render_form(request, db, form: dict, is_edit: bool,
 
 
 @app.get("/system/connect", response_class=HTMLResponse)
-async def system_connect(request: Request, db: Session = Depends(get_db)):
+def system_connect(request: Request, db: Session = Depends(get_db)):
     """List configured connections."""
     return render(
         request=request,
@@ -2772,7 +2772,7 @@ async def system_connect(request: Request, db: Session = Depends(get_db)):
 
 
 @app.get("/system/connect/new", response_class=HTMLResponse)
-async def system_connect_new(request: Request, db: Session = Depends(get_db)):
+def system_connect_new(request: Request, db: Session = Depends(get_db)):
     form = {
         "conn_id": 0,
         "name": "",
@@ -2785,7 +2785,7 @@ async def system_connect_new(request: Request, db: Session = Depends(get_db)):
 
 
 @app.get("/system/connect/{conn_id}/edit", response_class=HTMLResponse)
-async def system_connect_edit(conn_id: int, request: Request,
+def system_connect_edit(conn_id: int, request: Request,
                               db: Session = Depends(get_db)):
     conn = connect.get_connection(db, conn_id)
     if conn is None:
@@ -2803,7 +2803,7 @@ async def system_connect_edit(conn_id: int, request: Request,
 
 
 @app.post("/system/connect/save")
-async def system_connect_save(
+def system_connect_save(
     request: Request,
     conn_id: int = Form(0),
     name: str = Form(""),
@@ -2873,7 +2873,7 @@ async def system_connect_save(
 
 
 @app.post("/system/connect/{conn_id}/toggle")
-async def system_connect_toggle(conn_id: int, request: Request,
+def system_connect_toggle(conn_id: int, request: Request,
                                 db: Session = Depends(get_db)):
     conn = connect.get_connection(db, conn_id)
     if conn:
@@ -2886,7 +2886,7 @@ async def system_connect_toggle(conn_id: int, request: Request,
 
 
 @app.post("/system/connect/{conn_id}/delete")
-async def system_connect_delete(conn_id: int, request: Request,
+def system_connect_delete(conn_id: int, request: Request,
                                 db: Session = Depends(get_db)):
     if connect.delete_connection(db, conn_id):
         db.commit()
@@ -2895,7 +2895,7 @@ async def system_connect_delete(conn_id: int, request: Request,
 
 
 @app.post("/system/connect/{conn_id}/test")
-async def system_connect_test(conn_id: int, request: Request,
+def system_connect_test(conn_id: int, request: Request,
                               db: Session = Depends(get_db)):
     result = connect.test_connection(db, conn_id)
     mtype = "success" if result["ok"] else "error"
@@ -2906,7 +2906,7 @@ async def system_connect_test(conn_id: int, request: Request,
 
 
 @app.get("/system/backups", response_class=HTMLResponse)
-async def system_backups(request: Request, db: Session = Depends(get_db)):
+def system_backups(request: Request, db: Session = Depends(get_db)):
     stats = compute_global_stats(db)
     fmt_dt = _make_fmt_dt(db)
     backup_list = backups.list_backups(backups.BACKUP_DIR)
@@ -2927,7 +2927,7 @@ async def system_backups(request: Request, db: Session = Depends(get_db)):
 
 
 @app.post("/system/backups/create")
-async def create_backup_route(db: Session = Depends(get_db)):
+def create_backup_route(db: Session = Depends(get_db)):
     try:
         _run_backup_now(db)
         return RedirectResponse(url="/system/backups?backup=ok", status_code=303)
@@ -2956,7 +2956,7 @@ def _run_backup_now(db: Session) -> dict:
 
 
 @app.post("/system/backups/settings")
-async def save_backup_settings(
+def save_backup_settings(
     backup_interval_days: str = Form("7"),
     backup_retention: str = Form("7"),
     db: Session = Depends(get_db),
@@ -2981,7 +2981,7 @@ async def save_backup_settings(
 
 
 @app.get("/system/backups/{name}/download")
-async def download_backup_route(name: str):
+def download_backup_route(name: str):
     path = backups.safe_backup_path(backups.BACKUP_DIR, name)
     if not path:
         raise HTTPException(status_code=404, detail="Backup not found")
@@ -2989,7 +2989,7 @@ async def download_backup_route(name: str):
 
 
 @app.post("/system/backups/{name}/restore")
-async def restore_backup_route(name: str):
+def restore_backup_route(name: str):
     try:
         pending = backups.stage_restore(backups.BACKUP_DIR, name, DB_PATH)
     except ValueError as exc:
@@ -3006,7 +3006,7 @@ async def restore_backup_route(name: str):
 
 
 @app.post("/system/backups/{name}/delete")
-async def delete_backup_route(name: str):
+def delete_backup_route(name: str):
     if not backups.delete_backup(backups.BACKUP_DIR, name):
         raise HTTPException(status_code=404, detail="Backup not found")
     ui_logger.info("Backup deleted: %s", name)
@@ -3018,7 +3018,7 @@ async def delete_backup_route(name: str):
 # -------------------------------------------------
 
 @app.get("/settings", include_in_schema=False)
-async def settings_redirect():
+def settings_redirect():
     """Legacy /settings -> General."""
     return RedirectResponse(url="/settings/general", status_code=303)
 
@@ -3028,7 +3028,7 @@ async def settings_redirect():
 # -------------------------------------------------
 
 @app.get("/settings/general", response_class=HTMLResponse)
-async def get_settings_general(request: Request, db: Session = Depends(get_db)):
+def get_settings_general(request: Request, db: Session = Depends(get_db)):
     stats = compute_global_stats(db)
     return render(
         request=request,
@@ -3045,7 +3045,7 @@ async def get_settings_general(request: Request, db: Session = Depends(get_db)):
 
 
 @app.post("/settings/general")
-async def save_settings_general(
+def save_settings_general(
     log_level: str = Form(...),
     auth_enabled: str = Form(None),
     auth_username: str = Form(""),
@@ -3091,7 +3091,7 @@ async def save_settings_general(
 # -------------------------------------------------
 
 @app.get("/login", response_class=HTMLResponse)
-async def login_page(
+def login_page(
     request: Request,
     next: str = "",
     error: str = "",
@@ -3115,7 +3115,7 @@ async def login_page(
 
 
 @app.post("/login")
-async def login_submit(
+def login_submit(
     request: Request,
     username: str = Form(...),
     password: str = Form(...),
@@ -3153,7 +3153,7 @@ async def login_submit(
 
 
 @app.post("/logout")
-async def logout_submit(request: Request):
+def logout_submit(request: Request):
     token = request.cookies.get(SESSION_COOKIE)
     if token:
         db = SessionLocal()
@@ -3168,7 +3168,7 @@ async def logout_submit(request: Request):
 
 
 @app.post("/settings/api-key/reset")
-async def reset_api_key_route(db: Session = Depends(get_db)):
+def reset_api_key_route(db: Session = Depends(get_db)):
     reset_api_key(db)
     return RedirectResponse(url="/settings/general", status_code=303)
 
@@ -3199,7 +3199,7 @@ def _integrations_page(request: Request, db: Session, notice=None, plan=None,
 
 
 @app.get("/settings/integrations", response_class=HTMLResponse)
-async def get_settings_integrations(request: Request, db: Session = Depends(get_db)):
+def get_settings_integrations(request: Request, db: Session = Depends(get_db)):
     return _integrations_page(request, db)
 
 
@@ -3250,7 +3250,7 @@ def _naming_library_rows(db) -> list:
 
 
 @app.get("/settings/media-management", response_class=HTMLResponse)
-async def get_settings_media_management(
+def get_settings_media_management(
     request: Request, db: Session = Depends(get_db)
 ):
     stats = compute_global_stats(db)
@@ -3271,7 +3271,7 @@ async def get_settings_media_management(
 
 
 @app.post("/settings/media-management")
-async def save_settings_media_management(
+def save_settings_media_management(
     naming_enabled: str = Form(None),
     naming_template: str = Form(""),
     recycle_bin_enabled: str = Form(None),
@@ -3304,7 +3304,7 @@ async def save_settings_media_management(
 
 
 @app.get("/settings/naming/preview")
-async def naming_preview(template: str = ""):
+def naming_preview(template: str = ""):
     """Live preview for the naming template, using a sample movie in template
     mode's vocabulary (raw codecs, measured tier, "+" language separator)."""
     name = naming.build_output_name(
@@ -3326,7 +3326,7 @@ async def naming_preview(template: str = ""):
 # -------------------------------------------------
 
 @app.get("/settings/interfaz", response_class=HTMLResponse)
-async def get_settings_interfaz(request: Request, db: Session = Depends(get_db)):
+def get_settings_interfaz(request: Request, db: Session = Depends(get_db)):
     stats = compute_global_stats(db)
     return render(
         request=request,
@@ -3340,7 +3340,7 @@ async def get_settings_interfaz(request: Request, db: Session = Depends(get_db))
 
 
 @app.post("/settings/interfaz")
-async def save_settings_interfaz(
+def save_settings_interfaz(
     ui_language: str = Form(None),
     date_format: str = Form("iso"),
     time_format: str = Form("24"),
