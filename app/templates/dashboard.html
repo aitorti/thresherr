@@ -862,6 +862,7 @@
       detectRunning: {{ t('dash.modal.detect_running')|tojson }},
       detectFailed: {{ t('dash.modal.detect_failed')|tojson }},
       detectOk: {{ t('dash.modal.detect_ok')|tojson }},
+      subtitleNotAllowed: {{ t('dash.modal.subtitle_not_allowed')|tojson }},
     };
 
     const streamOverrides = {
@@ -871,6 +872,7 @@
 
     let hasUnsavedChanges = false;
     let currentMediaId = null;
+    let profileSubtitleTypes = null;
 
     function openModal() {
       hasUnsavedChanges = false;
@@ -939,7 +941,7 @@
       if (/\b(closed\s*captions?|\bcc\b)/.test(title)) return "cc";
       return "full";
     }
-    function subtitleTypeBadge(stream) {
+    function subtitleTypeBadge(stream, allowed) {
       const type = classifySubtitleType(stream);
       const labels = {
         full: I18N.subtypeFull,
@@ -953,7 +955,9 @@
         sdh: "bg-sky-900/40 text-sky-300 border-sky-700/60",
         cc: "bg-violet-900/40 text-violet-300 border-violet-700/60",
       };
-      return `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase border ${classes[type]}">${labels[type] || type}</span>`;
+      const isAllowed = !allowed || !allowed.length || allowed.includes(type);
+      const cls = isAllowed ? classes[type] : "bg-red-900/40 text-red-300 border-red-700/60";
+      return `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase border ${cls}">${labels[type] || type}</span>`;
     }
     function getStreamLanguage(stream) {
       const tags = normalizeTagKeys(stream.tags);
@@ -1031,14 +1035,26 @@
       }
 
       if (subs.length) {
+        const allowed = profileSubtitleTypes;
+        const labels = {
+          full: I18N.subtypeFull,
+          forced: I18N.subtypeForced,
+          sdh: I18N.subtypeSdh,
+          cc: I18N.subtypeCc,
+        };
+        const disallowed = [];
         const rows = subs.map((s) => {
           const hasOverride = streamOverrides.subtitle[s.index] !== undefined;
           const lang = streamOverrides.subtitle[s.index] ?? getStreamLanguage(s);
+          const stype = classifySubtitleType(s);
+          if (allowed && allowed.length && !allowed.includes(stype)) {
+            disallowed.push({ index: s.index, type: labels[stype] || stype });
+          }
           return `
             <tr>
               <td class="py-2 pr-2 text-sm text-slate-400 font-mono">${s.index}</td>
               <td class="py-2 pr-2 text-sm text-slate-300">${s.codec_name}</td>
-              <td class="py-2 pr-2">${subtitleTypeBadge(s)}</td>
+              <td class="py-2 pr-2">${subtitleTypeBadge(s, allowed)}</td>
               <td class="py-2">
                 <select class="bg-slate-800 border rounded-md px-2 py-1 text-sm text-slate-200 focus:outline-none ${hasOverride ? "border-amber-500" : "border-slate-700"}"
                         data-stream-index="${s.index}" data-stream-type="subtitle">
@@ -1048,6 +1064,15 @@
             </tr>`;
         }).join("");
 
+        if (disallowed.length) {
+          const alert = document.createElement("div");
+          alert.className = "mb-3 rounded-md border border-amber-800/60 bg-amber-950/30 p-3 text-sm text-amber-300";
+          const tracks = disallowed.map((d) => `#${d.index} ${d.type}`).join(" · ");
+          alert.textContent = I18N.subtitleNotAllowed
+            .replace("{allowed}", allowed.join(", "))
+            .replace("{tracks}", tracks);
+          container.appendChild(alert);
+        }
         container.appendChild(
           section(
             I18N.subtitleStreams,
@@ -1087,6 +1112,18 @@
 
         const data = await res.json();
         document.getElementById("inspect-streams-json").textContent = JSON.stringify(data, null, 2);
+        try {
+          const infoRes = await fetch(`/api/media/${mediaId}/info`);
+          if (infoRes.ok) {
+            const info = await infoRes.json();
+            const raw = info && info.subtitle_types ? String(info.subtitle_types).trim() : "";
+            profileSubtitleTypes = raw ? raw.split(",").map((x) => x.trim()).filter(Boolean) : null;
+          } else {
+            profileSubtitleTypes = null;
+          }
+        } catch (err) {
+          profileSubtitleTypes = null;
+        }
 
         try {
           const ovrRes = await fetch(`/api/media/${mediaId}/stream-overrides`);

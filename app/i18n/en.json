@@ -478,5 +478,6 @@
   "subtype.full": "Full",
   "subtype.forced": "Forced",
   "subtype.sdh": "SDH",
-  "subtype.cc": "CC"
+  "subtype.cc": "CC",
+  "dash.modal.subtitle_not_allowed": "Subtitle tracks with a type not allowed by the profile (allowed: {allowed}): {tracks}."
 }

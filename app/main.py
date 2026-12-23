@@ -1926,6 +1926,11 @@ def get_media_info(media_id: int, db: Session = Depends(get_db)):
             if media.library is not None and media.library.profile is not None
             else None
         ),
+        "subtitle_types": (
+            media.library.profile.subtitle_types
+            if media.library is not None and media.library.profile is not None
+            else None
+        ),
         "status": media.status,
         "effective_status": "completed" if compliant else media.status,
         "profile_compliant": bool(compliant),
