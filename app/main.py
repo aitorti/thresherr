@@ -1926,7 +1926,8 @@ def get_media_info(media_id: int, db: Session = Depends(get_db)):
             if media.library is not None and media.library.profile is not None
             else None
         ),
-        "subtitle_types": (
+        "subtitle_types_present": media.subtitle_types,
+        "allowed_subtitle_types": (
             media.library.profile.subtitle_types
             if media.library is not None and media.library.profile is not None
             else None

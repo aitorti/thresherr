@@ -2049,6 +2049,7 @@ def process_job(db: Session, job: models.MediaFile) -> None:
             job.audio_languages = final_meta.get("audio_languages")
             job.subtitle_codec = final_meta.get("subtitle_codec")
             job.subtitle_languages = final_meta.get("subtitle_languages")
+            job.subtitle_types = final_meta.get("subtitle_types")
             job.metadata_spam = final_meta.get("metadata_spam")
 
             job.full_path = final_path

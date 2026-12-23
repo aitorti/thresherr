@@ -42,7 +42,7 @@ LANGUAGE_FIELDS = ("audio_languages", "subtitle_languages")
 # Bump it whenever either changes; the next scan then re-reads every card
 # stamped with a different value, once, automatically. That is how a rule
 # change reaches the whole library without re-probing everything every scan.
-SUMMARY_VERSION = 2
+SUMMARY_VERSION = 3
 
 # Two mtimes closer than this are considered the same file. Filesystems (and
 # especially the CIFS share) round mtimes, so an exact comparison would flag
@@ -200,6 +200,25 @@ def infer_stream_language(tags: dict) -> str:
 # Metadata extraction (SUMMARY ONLY)
 # -------------------------------------------------
 
+def _classify_subtitle_type(tags: dict, disp: dict) -> str:
+    """Classify a subtitle track as full / forced / sdh / cc (flags win)."""
+    if disp.get("forced"):
+        return "forced"
+    if disp.get("hearing_impaired"):
+        return "sdh"
+    if disp.get("captions"):
+        return "cc"
+    lowered = {str(k).lower(): v for k, v in (tags or {}).items()}
+    title = str(lowered.get("title") or "").lower()
+    if re.search(r"forced|\bforzad[oa]s?\b", title):
+        return "forced"
+    if re.search(r"\b(sdh|hearing\s*impaired|for the deaf|deaf\s*subtitle)\b", title):
+        return "sdh"
+    if re.search(r"\b(closed\s*captions?|\bcc\b)", title):
+        return "cc"
+    return "full"
+
+
 def get_video_metadata(file_path: str) -> dict:
     """
     Uses ffprobe to extract *summary* metadata for UI.
@@ -233,6 +252,7 @@ def get_video_metadata(file_path: str) -> dict:
         audio_languages = []
         subtitle_codecs = set()
         subtitle_languages = []
+        subtitle_types = []
 
         for stream in data.get("streams", []):
             stype = stream.get("codec_type")
@@ -262,6 +282,9 @@ def get_video_metadata(file_path: str) -> dict:
                 lang = infer_stream_language(tags)
                 if lang not in subtitle_languages:
                     subtitle_languages.append(lang)
+                sub_type = _classify_subtitle_type(tags, stream.get("disposition") or {})
+                if sub_type not in subtitle_types:
+                    subtitle_types.append(sub_type)
 
         return {
             "video_codec": video_codec,
@@ -271,6 +294,7 @@ def get_video_metadata(file_path: str) -> dict:
             "audio_languages": ", ".join(audio_languages) if audio_languages else None,
             "subtitle_codec": ", ".join(sorted(subtitle_codecs)) if subtitle_codecs else None,
             "subtitle_languages": ", ".join(subtitle_languages) if subtitle_languages else None,
+            "subtitle_types": ", ".join(subtitle_types) if subtitle_types else None,
             "metadata_spam": json.dumps(spam_findings, ensure_ascii=False) if spam_findings else None,
         }
 
@@ -366,6 +390,8 @@ def apply_fresh_metadata(media, meta: dict, size: int | None,
         media.observed_mtime = mtime
     if "metadata_spam" in meta:
         media.metadata_spam = meta.get("metadata_spam")
+    if "subtitle_types" in meta:
+        media.subtitle_types = meta.get("subtitle_types")
     # The card was just rebuilt with the current extractor/classifier.
     media.summary_version = SUMMARY_VERSION
 

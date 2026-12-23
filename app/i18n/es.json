@@ -479,5 +479,7 @@
   "subtype.forced": "Forzado",
   "subtype.sdh": "SDH",
   "subtype.cc": "CC",
-  "dash.modal.subtitle_not_allowed": "Subtítulos con tipo no permitido por el perfil (permitidos: {allowed}): {tracks}."
+  "dash.modal.subtitle_not_allowed": "Subtítulos con tipo no permitido por el perfil (permitidos: {allowed}): {tracks}.",
+  "fileinfo.subtitle_not_allowed": "Tipos de subtítulo no permitidos",
+  "fileinfo.subtitle_not_allowed_text": "El perfil permite {allowed}. El fichero tiene tipos no permitidos: {bad}."
 }

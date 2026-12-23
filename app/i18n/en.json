@@ -479,5 +479,7 @@
   "subtype.forced": "Forced",
   "subtype.sdh": "SDH",
   "subtype.cc": "CC",
-  "dash.modal.subtitle_not_allowed": "Subtitle tracks with a type not allowed by the profile (allowed: {allowed}): {tracks}."
+  "dash.modal.subtitle_not_allowed": "Subtitle tracks with a type not allowed by the profile (allowed: {allowed}): {tracks}.",
+  "fileinfo.subtitle_not_allowed": "Subtitle types not allowed",
+  "fileinfo.subtitle_not_allowed_text": "Profile allows {allowed}. File has disallowed types: {bad}."
 }
