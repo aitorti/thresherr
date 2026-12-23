@@ -316,51 +316,64 @@
 </div>
 
 <!-- File Info Modal -->
-<div id="file-info-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 p-4">
-  <div class="bg-slate-900 border border-slate-700 rounded-xl p-5 w-full max-w-4xl shadow-2xl max-h-[85vh] overflow-auto">
-    <div class="flex items-start justify-between gap-4 mb-4">
+<div id="file-info-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+  <div class="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl w-full max-w-5xl max-h-[88vh] overflow-hidden flex flex-col">
+    <div class="flex items-start justify-between gap-4 px-6 py-4 border-b border-slate-800">
       <div class="min-w-0">
         <h3 class="text-lg font-bold text-slate-100 truncate" id="file-info-title"></h3>
-        <div class="text-xs text-slate-400 mt-1 font-mono break-all" id="file-info-path"></div>
+        <div class="text-xs text-slate-500 mt-1 font-mono break-all" id="file-info-path"></div>
       </div>
-      <button type="button" id="file-info-close" class="text-slate-400 hover:text-slate-200 text-xl" aria-label="{{ t('fileinfo.close') }}">✖</button>
+      <button type="button" id="file-info-close" class="shrink-0 text-slate-400 hover:text-slate-200 text-xl leading-none" aria-label="{{ t('fileinfo.close') }}">✖</button>
     </div>
 
-    <div class="mb-4 flex flex-wrap items-center gap-2 text-xs">
-      <span id="file-info-status" class="px-2 py-0.5 rounded text-[10px] font-bold uppercase border"></span>
-      <span id="file-info-compliant" class="hidden px-2 py-0.5 rounded text-[10px] font-bold bg-green-900/40 text-green-400 border border-green-800/50"></span>
-      <span id="file-info-changed" class="hidden px-2 py-0.5 rounded text-[10px] font-bold bg-amber-900/40 text-amber-300 border border-amber-700/60"></span>
-      <span id="file-info-unreadable" class="hidden px-2 py-0.5 rounded text-[10px] font-bold bg-red-900/50 text-red-300 border border-red-700/70"></span>
+    <div class="flex-1 overflow-auto p-6">
+      <div class="flex flex-col md:flex-row gap-6">
+        <div class="w-40 sm:w-48 shrink-0 mx-auto md:mx-0">
+          <div class="aspect-[2/3] relative rounded-xl overflow-hidden border border-slate-700 bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 flex items-center justify-center">
+            <span class="text-5xl opacity-40">🎬</span>
+            <img id="file-info-poster" alt="" class="absolute inset-0 w-full h-full object-cover hidden">
+          </div>
+        </div>
+
+        <div class="flex-1 min-w-0">
+          <div class="mb-4 flex flex-wrap items-center gap-2 text-xs">
+            <span id="file-info-status" class="px-2 py-0.5 rounded text-[10px] font-bold uppercase border"></span>
+            <span id="file-info-compliant" class="hidden px-2 py-0.5 rounded text-[10px] font-bold bg-green-900/40 text-green-400 border border-green-800/50"></span>
+            <span id="file-info-changed" class="hidden px-2 py-0.5 rounded text-[10px] font-bold bg-amber-900/40 text-amber-300 border border-amber-700/60"></span>
+            <span id="file-info-unreadable" class="hidden px-2 py-0.5 rounded text-[10px] font-bold bg-red-900/50 text-red-300 border border-red-700/70"></span>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-x-8 text-sm">
+            <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('dash.col.library') }}</span><span id="file-info-library" class="text-slate-200 text-right font-mono break-all"></span></div>
+            <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.profile') }}</span><span id="file-info-profile" class="text-slate-200 text-right font-mono break-all"></span></div>
+            <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('dash.col.year') }}</span><span id="file-info-year" class="text-slate-200 text-right font-mono"></span></div>
+            <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('dash.col.resolution') }}</span><span id="file-info-resolution" class="text-slate-200 text-right font-mono"></span></div>
+            <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.video') }}</span><span id="file-info-video" class="text-slate-200 text-right font-mono"></span></div>
+            <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('dash.col.audio') }}</span><span id="file-info-audio" class="text-slate-200 text-right font-mono break-all"></span></div>
+            <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('dash.col.subtitles') }}</span><span id="file-info-subs" class="text-slate-200 text-right font-mono break-all"></span></div>
+            <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.overrides') }}</span><span id="file-info-overrides" class="text-slate-200 text-right font-mono"></span></div>
+            <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.size_original') }}</span><span id="file-info-size-orig" class="text-slate-200 text-right font-mono"></span></div>
+            <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.size_final') }}</span><span id="file-info-size-final" class="text-slate-200 text-right font-mono"></span></div>
+            <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.saved') }}</span><span id="file-info-saved" class="text-slate-200 text-right font-mono"></span></div>
+            <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.progress') }}</span><span id="file-info-progress" class="text-slate-200 text-right font-mono"></span></div>
+            <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.created') }}</span><span id="file-info-created" class="text-slate-200 text-right font-mono"></span></div>
+            <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.started') }}</span><span id="file-info-started" class="text-slate-200 text-right font-mono"></span></div>
+            <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.finished') }}</span><span id="file-info-finished" class="text-slate-200 text-right font-mono"></span></div>
+          </div>
+
+          <div id="file-info-error-row" class="hidden mt-4 rounded-md border border-red-800/60 bg-red-950/30 p-3 text-sm text-red-300">
+            <div class="text-[10px] font-bold uppercase tracking-widest text-red-500 mb-1">{{ t('fileinfo.last_error') }}</div>
+            <div id="file-info-error" class="font-mono break-words"></div>
+          </div>
+          <div id="file-info-warnings-row" class="hidden mt-4 rounded-md border border-amber-800/60 bg-amber-950/30 p-3 text-sm text-amber-300">
+            <div class="text-[10px] font-bold uppercase tracking-widest text-amber-500 mb-1">{{ t('fileinfo.warnings') }}</div>
+            <div id="file-info-warnings" class="font-mono break-words"></div>
+          </div>
+        </div>
+      </div>
     </div>
 
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-8 text-sm">
-      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('dash.col.library') }}</span><span id="file-info-library" class="text-slate-200 text-right font-mono break-all"></span></div>
-      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.profile') }}</span><span id="file-info-profile" class="text-slate-200 text-right font-mono break-all"></span></div>
-      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('dash.col.year') }}</span><span id="file-info-year" class="text-slate-200 text-right font-mono"></span></div>
-      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('dash.col.resolution') }}</span><span id="file-info-resolution" class="text-slate-200 text-right font-mono"></span></div>
-      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.video') }}</span><span id="file-info-video" class="text-slate-200 text-right font-mono"></span></div>
-      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('dash.col.audio') }}</span><span id="file-info-audio" class="text-slate-200 text-right font-mono break-all"></span></div>
-      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('dash.col.subtitles') }}</span><span id="file-info-subs" class="text-slate-200 text-right font-mono break-all"></span></div>
-      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.overrides') }}</span><span id="file-info-overrides" class="text-slate-200 text-right font-mono"></span></div>
-      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.size_original') }}</span><span id="file-info-size-orig" class="text-slate-200 text-right font-mono"></span></div>
-      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.size_final') }}</span><span id="file-info-size-final" class="text-slate-200 text-right font-mono"></span></div>
-      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.saved') }}</span><span id="file-info-saved" class="text-slate-200 text-right font-mono"></span></div>
-      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.progress') }}</span><span id="file-info-progress" class="text-slate-200 text-right font-mono"></span></div>
-      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.created') }}</span><span id="file-info-created" class="text-slate-200 text-right font-mono"></span></div>
-      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.started') }}</span><span id="file-info-started" class="text-slate-200 text-right font-mono"></span></div>
-      <div class="flex justify-between gap-4 border-b border-slate-700/50 py-1.5"><span class="text-slate-400">{{ t('fileinfo.finished') }}</span><span id="file-info-finished" class="text-slate-200 text-right font-mono"></span></div>
-    </div>
-
-    <div id="file-info-error-row" class="hidden mt-4 rounded-md border border-red-800/60 bg-red-950/30 p-3 text-sm text-red-300">
-      <div class="text-[10px] font-bold uppercase tracking-widest text-red-500 mb-1">{{ t('fileinfo.last_error') }}</div>
-      <div id="file-info-error" class="font-mono break-words"></div>
-    </div>
-    <div id="file-info-warnings-row" class="hidden mt-4 rounded-md border border-amber-800/60 bg-amber-950/30 p-3 text-sm text-amber-300">
-      <div class="text-[10px] font-bold uppercase tracking-widest text-amber-500 mb-1">{{ t('fileinfo.warnings') }}</div>
-      <div id="file-info-warnings" class="font-mono break-words"></div>
-    </div>
-
-    <div class="mt-5 flex flex-wrap items-center justify-end gap-2">
+    <div class="px-6 py-4 border-t border-slate-800 flex flex-wrap items-center justify-end gap-2">
       <button type="button" id="file-info-streams" class="px-3 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 hover:bg-slate-700">{{ t('fileinfo.view_streams') }}</button>
       <button type="button" id="file-info-close-2" class="px-3 py-1.5 rounded-md bg-amber-600 text-xs font-bold text-slate-950 hover:bg-amber-500">{{ t('fileinfo.close') }}</button>
     </div>
@@ -1271,6 +1284,13 @@
       currentInfo = data;
       put("file-info-title", data.file_name);
       put("file-info-path", data.full_path);
+      const poster = document.getElementById("file-info-poster");
+      if (poster) {
+        poster.classList.add("hidden");
+        poster.onload = () => poster.classList.remove("hidden");
+        poster.onerror = () => poster.classList.add("hidden");
+        poster.src = `/posters/${data.id}.jpg`;
+      }
       statusBadge(document.getElementById("file-info-status"), data.effective_status);
       const compliant = document.getElementById("file-info-compliant");
       compliant.textContent = I18N.compliantBadge;
@@ -1317,6 +1337,11 @@
       currentInfo = null;
       put("file-info-title", I18N.loading);
       put("file-info-path", "");
+      const loadingPoster = document.getElementById("file-info-poster");
+      if (loadingPoster) {
+        loadingPoster.classList.add("hidden");
+        loadingPoster.removeAttribute("src");
+      }
       document.getElementById("file-info-error-row").classList.add("hidden");
       document.getElementById("file-info-warnings-row").classList.add("hidden");
       try {
