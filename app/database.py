@@ -157,6 +157,17 @@ def _ensure_schema_columns() -> None:
                 )
                 con.commit()
                 print("[database] added column libraries.arr_instance_id")
+            if cols:
+                # Dashboard/listado: filtros y orden por estas columnas.
+                for _sql in (
+                    "CREATE INDEX IF NOT EXISTS ix_media_files_library_id ON media_files (library_id)",
+                    "CREATE INDEX IF NOT EXISTS ix_media_files_status ON media_files (status)",
+                    "CREATE INDEX IF NOT EXISTS ix_media_files_resolution ON media_files (resolution)",
+                    "CREATE INDEX IF NOT EXISTS ix_media_files_library_status ON media_files (library_id, status)",
+                    "CREATE INDEX IF NOT EXISTS ix_media_files_finished_at ON media_files (finished_at)",
+                ):
+                    con.execute(_sql)
+                con.commit()
         finally:
             con.close()
     except Exception as exc:

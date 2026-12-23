@@ -1147,6 +1147,8 @@ def activity_history(
 # setting is the cross-process lock shared with the worker.
 
 _scan_launch_lock = threading.Lock()
+_refresh_meta_lock = threading.Lock()
+_refresh_meta_inflight: set[int] = set()
 
 
 def _start_scan_background() -> bool:
@@ -1648,51 +1650,73 @@ def refresh_library_metadata(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    """Refresh the summary card of every file in a library (fresh ffprobe).
+    """Start a background metadata refresh for a whole library (fresh ffprobe).
 
     Metadata-only: status, queue and processing timestamps are untouched.
+    Runs in a daemon thread (like the scan) so the request returns at once.
     """
-    media_files = (
-        db.query(models.MediaFile)
-        .filter(models.MediaFile.library_id == library_id)
-        .all()
-    )
-
-    refreshed = 0
-    skipped = 0
-    for media in media_files:
-        if not os.path.exists(media.full_path):
-            skipped += 1
-            continue
-        try:
-            st = os.stat(media.full_path)
-            size, mtime = st.st_size, st.st_mtime
-        except OSError:
-            size, mtime = None, None
-        meta = get_video_metadata(media.full_path)
-        if not any(meta.get(f) is not None for f in SUMMARY_FIELDS):
-            skipped += 1
-            ui_logger.warning(
-                "refresh-metadata: ffprobe gave no usable metadata for media_file id=%s (%s)",
-                media.id, media.file_name,
+    with _refresh_meta_lock:
+        if library_id in _refresh_meta_inflight:
+            ui_logger.info(
+                "Refresh metadata skipped: library id=%s already in progress", library_id
             )
-            continue
-        apply_fresh_metadata(media, meta, size, mtime)
-        media.source_changed_at = None
-        refreshed += 1
+        else:
+            _refresh_meta_inflight.add(library_id)
 
-    db.commit()
-    ui_logger.info(
-        "Refreshed metadata for %s file(s) in library id=%s", refreshed, library_id
-    )
+            def _run() -> None:
+                work_db = SessionLocal()
+                refreshed = 0
+                skipped = 0
+                try:
+                    media_files = (
+                        work_db.query(models.MediaFile)
+                        .filter(models.MediaFile.library_id == library_id)
+                        .all()
+                    )
+                    for media in media_files:
+                        if not os.path.exists(media.full_path):
+                            skipped += 1
+                            continue
+                        try:
+                            st = os.stat(media.full_path)
+                            size, mtime = st.st_size, st.st_mtime
+                        except OSError:
+                            size, mtime = None, None
+                        meta = get_video_metadata(media.full_path)
+                        if not any(meta.get(f) is not None for f in SUMMARY_FIELDS):
+                            skipped += 1
+                            ui_logger.warning(
+                                "refresh-metadata: ffprobe gave no usable metadata for media_file id=%s (%s)",
+                                media.id, media.file_name,
+                            )
+                            continue
+                        apply_fresh_metadata(media, meta, size, mtime)
+                        media.source_changed_at = None
+                        refreshed += 1
+                    work_db.commit()
+                    ui_logger.info(
+                        "Refreshed metadata for %s file(s) in library id=%s", refreshed, library_id
+                    )
+                except Exception:
+                    ui_logger.exception("Refresh metadata crashed for library id=%s", library_id)
+                finally:
+                    work_db.close()
+                    with _refresh_meta_lock:
+                        _refresh_meta_inflight.discard(library_id)
+
+            threading.Thread(
+                target=_run, name=f"thresherr-refresh-meta-{library_id}", daemon=True
+            ).start()
+            ui_logger.info("Refresh metadata started in background for library id=%s", library_id)
 
     referer = request.headers.get("referer", "/")
     sep = "&" if "?" in referer else "?"
-    batch_msg = quote(f"Refreshed metadata: {refreshed} | Skipped: {skipped}")
+    batch_msg = quote("Refreshing metadata in background...")
     return RedirectResponse(
         url=f"{referer}{sep}batch={batch_msg}",
         status_code=303,
     )
+
 
 # -------------------------------------------------
 # GLOBAL SEARCH (topbar)
