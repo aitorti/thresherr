@@ -438,6 +438,10 @@ def _requeue_expired_leases(db: Session) -> int:
 
 def _claim_next_worker_job(db: Session, worker_row: models.Worker) -> dict | None:
     _requeue_expired_leases(db)
+    try:
+        worker.requeue_retryable_failures(db)
+    except Exception:
+        db.rollback()
     for _ in range(3):
         media = (
             db.query(models.MediaFile)
@@ -482,6 +486,32 @@ def _claim_next_worker_job(db: Session, worker_row: models.Worker) -> dict | Non
                 db.commit()
             ui_logger.warning("Worker claim plan failed for media id=%s: %s", media.id if media else "?", exc)
             continue
+        container_ext = compat.CONTAINER_EXT.get(plan.get("container") or "mkv", ".mkv")
+        final_path = None
+        recycle_enabled, recycle_path = False, None
+        try:
+            naming_enabled, naming_template = worker._naming_config(db)
+            new_name = worker.naming_output_name(media, plan, inspection, naming_enabled, naming_template)
+            directory = os.path.dirname(media.full_path)
+            if new_name:
+                final_path = naming.unique_dest_path(directory, new_name)
+            else:
+                stem = os.path.splitext(os.path.basename(media.full_path))[0]
+                candidate = os.path.join(directory, f"{stem}{container_ext}")
+                if os.path.abspath(candidate) == os.path.abspath(media.full_path):
+                    final_path = media.full_path
+                else:
+                    final_path = naming.unique_dest_path(directory, f"{stem}{container_ext}")
+            recycle_enabled, recycle_path, _ = tasks.recycle_config(db)
+        except Exception as exc:
+            ui_logger.warning("Worker claim naming failed for media id=%s: %s", media.id, exc)
+            if media.full_path.lower().endswith(container_ext):
+                final_path = media.full_path
+            else:
+                final_path = os.path.join(
+                    os.path.dirname(media.full_path),
+                    os.path.splitext(os.path.basename(media.full_path))[0] + container_ext,
+                )
         job = models.Job(
             media_file_id=media.id,
             worker_id=worker_row.id,
@@ -504,6 +534,9 @@ def _claim_next_worker_job(db: Session, worker_row: models.Worker) -> dict | Non
             "file_name": media.file_name,
             "input_path": media.full_path,
             "temp_path": media.library.temp_path if media.library else None,
+            "output_path": final_path,
+            "output_container": plan.get("container"),
+            "recycle": {"enabled": bool(recycle_enabled), "path": recycle_path if recycle_enabled else None},
             "container": plan.get("container"),
             "lease_seconds": WORKER_LEASE_SECONDS,
             "lease_expires_at": job.lease_expires_at.isoformat() if job.lease_expires_at else None,
@@ -635,6 +668,176 @@ def worker_lease(
     worker.last_seen = now
     db.commit()
     return {"ok": True, "job_id": job.id, "lease_expires_at": job.lease_expires_at.isoformat()}
+
+
+def _job_for_worker(db: Session, job_id: int, worker_row: models.Worker) -> models.Job:
+    job = (
+        db.query(models.Job)
+        .filter(models.Job.id == job_id, models.Job.worker_id == worker_row.id)
+        .first()
+    )
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if job.status not in ("leased", "running"):
+        raise HTTPException(status_code=409, detail=f"Job is {job.status}")
+    return job
+
+
+def _clear_progress(media: models.MediaFile) -> None:
+    media.progress_pct = None
+    media.progress_speed = None
+    media.progress_eta_s = None
+    media.progress_fps = None
+    media.progress_updated_at = None
+
+
+@worker_api.post("/jobs/{job_id}/progress")
+def worker_progress(
+    job_id: int,
+    payload: Optional[Dict] = Body(None),
+    db: Session = Depends(get_db),
+    worker_row: models.Worker = Depends(require_worker),
+):
+    job = _job_for_worker(db, job_id, worker_row)
+    media = db.query(models.MediaFile).filter(models.MediaFile.id == job.media_file_id).first()
+    if not media:
+        raise HTTPException(status_code=404, detail="Media file not found")
+    data = payload or {}
+    now = _worker_now()
+    if job.status == "leased":
+        job.status = "running"
+        job.started_at = now
+    job.lease_expires_at = now + timedelta(seconds=WORKER_LEASE_SECONDS)
+    worker_row.last_seen = now
+    media.progress_pct = data.get("pct", data.get("progress_pct"))
+    media.progress_speed = data.get("speed", data.get("progress_speed"))
+    media.progress_eta_s = data.get("eta_s", data.get("progress_eta_s"))
+    media.progress_fps = data.get("fps", data.get("progress_fps"))
+    media.progress_updated_at = now
+    db.commit()
+    return {"ok": True, "lease_expires_at": job.lease_expires_at.isoformat()}
+
+
+@worker_api.post("/jobs/{job_id}/complete")
+def worker_complete(
+    job_id: int,
+    payload: Optional[Dict] = Body(None),
+    db: Session = Depends(get_db),
+    worker_row: models.Worker = Depends(require_worker),
+):
+    job = _job_for_worker(db, job_id, worker_row)
+    media = db.query(models.MediaFile).filter(models.MediaFile.id == job.media_file_id).first()
+    if not media:
+        raise HTTPException(status_code=404, detail="Media file not found")
+    data = payload or {}
+    meta = data.get("metadata") if isinstance(data.get("metadata"), dict) else data
+    now = _worker_now()
+    verification = data.get("verification") or "ok"
+    if verification != "ok":
+        raise HTTPException(status_code=409, detail="Use /fail for a failed verification")
+
+    for field in (
+        "video_codec", "resolution", "video_bitrate", "audio_codec",
+        "audio_languages", "subtitle_codec", "subtitle_languages",
+        "subtitle_types", "metadata_spam",
+    ):
+        if field in meta:
+            setattr(media, field, meta.get(field))
+
+    final_path = data.get("final_path") or data.get("output_path") or media.full_path
+    media.full_path = final_path
+    media.file_name = data.get("file_name") or os.path.basename(final_path)
+    media.summary_version = getattr(worker, "SUMMARY_VERSION", media.summary_version)
+    media.status = "completed"
+    if data.get("size_final") is not None:
+        media.size_final = data.get("size_final")
+    if data.get("observed_mtime") is not None:
+        media.observed_mtime = data.get("observed_mtime")
+    if data.get("warnings") is not None:
+        media.warnings = data.get("warnings")
+    media.stream_overrides = None
+    media.retry_count = 0
+    media.next_retry_at = None
+    media.last_error = None
+    media.finished_at = now
+    _clear_progress(media)
+
+    job.status = "completed"
+    job.result_json = json.dumps(data, ensure_ascii=False)
+    job.error = None
+    job.finished_at = now
+    worker_row.last_seen = now
+    worker_row.status = "idle"
+
+    db.add(models.JobHistory(
+        media_file_id=media.id,
+        file_name=media.file_name,
+        status="completed",
+        started_at=job.started_at or media.started_at,
+        finished_at=now,
+        verification_result=verification,
+        last_error=None,
+        job_plan=job.plan_json,
+        size_original=media.size_original,
+        size_final=media.size_final,
+        output_path=media.full_path,
+    ))
+    db.commit()
+    ui_logger.info("Worker completed job id=%s media id=%s", job.id, media.id)
+    return {"ok": True}
+
+
+@worker_api.post("/jobs/{job_id}/fail")
+def worker_fail(
+    job_id: int,
+    payload: Optional[Dict] = Body(None),
+    db: Session = Depends(get_db),
+    worker_row: models.Worker = Depends(require_worker),
+):
+    job = _job_for_worker(db, job_id, worker_row)
+    media = db.query(models.MediaFile).filter(models.MediaFile.id == job.media_file_id).first()
+    if not media:
+        raise HTTPException(status_code=404, detail="Media file not found")
+    data = payload or {}
+    now = _worker_now()
+    error = str(data.get("error") or data.get("last_error") or "worker failed")
+    verification = str(data.get("verification") or "failed")
+
+    media.status = "failed"
+    media.last_error = error
+    media.verification_result = verification
+    media.finished_at = now
+    if data.get("warnings") is not None:
+        media.warnings = data.get("warnings")
+    _clear_progress(media)
+    try:
+        worker._schedule_retry(media)
+    except Exception:
+        pass
+
+    job.status = "failed"
+    job.error = error
+    job.result_json = json.dumps(data, ensure_ascii=False)
+    job.finished_at = now
+    worker_row.last_seen = now
+    worker_row.status = "idle"
+
+    db.add(models.JobHistory(
+        media_file_id=media.id,
+        file_name=media.file_name,
+        status="failed",
+        started_at=job.started_at or media.started_at,
+        finished_at=now,
+        verification_result=verification,
+        last_error=error,
+        job_plan=job.plan_json,
+        size_original=media.size_original,
+        size_final=media.size_final,
+        output_path=media.full_path,
+    ))
+    db.commit()
+    ui_logger.warning("Worker failed job id=%s media id=%s: %s", job.id, media.id, error)
+    return {"ok": True}
 
 
 app.include_router(worker_api)
