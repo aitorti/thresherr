@@ -6,6 +6,7 @@ automatic retry, retry exhaustion, complete, and history bookkeeping.
 Run inside the app container:
     THRESHERR_DB_PATH=/tmp/thresherr_test_phase2.db python3 tests/test_phase2_protocol.py
 """
+import json
 import os
 import sys
 import tempfile
@@ -182,6 +183,30 @@ try:
     # --- History bookkeeping ---
     hist_count = db.query(models.JobHistory).filter(models.JobHistory.media_file_id == media_lease.id).count()
     check(hist_count >= 3, "job_history records failures")
+
+    # --- 4) Path mappings for remote workers ---
+    worker.capabilities = json.dumps({
+        "accel": {"effective": "cpu"},
+        "path_mappings": {media_root: "/remote/media", temp_root: "/remote/tmp"},
+    })
+    db.commit()
+    media_map = make_media("mapped-test.mkv")
+    mapped_orig_path = media_map.full_path
+    media_map.status = "queued"; db.commit()
+    job_map = main.worker_claim(payload={"wait_seconds": 0}, wait=0, db=db, worker=worker)
+    check(isinstance(job_map, dict), "mapped claim returns job")
+    check(job_map["input_path"] == "/remote/media/mapped-test.mkv", "input_path mapped to worker namespace")
+    check(job_map["temp_path"] == "/remote/tmp", "temp_path mapped to worker namespace")
+    check(job_map["output_path"] == "/remote/media/mapped-test.mkv", "output_path mapped to worker namespace")
+    check(job_map["job_plan"]["input"]["path"] == "/remote/media/mapped-test.mkv", "plan input path mapped")
+    comp_map = main.worker_complete(job_map["job_id"], payload={
+        "verification": "ok", "final_path": "/remote/media/mapped-test.mkv",
+        "file_name": "mapped-test.mkv", "size_final": 1, "observed_mtime": 1.0,
+        "metadata": {"video_codec": "h264", "resolution": "1080p"},
+    }, db=db, worker_row=worker)
+    check(comp_map.get("ok") is True, "mapped complete succeeds")
+    db.refresh(media_map)
+    check(media_map.full_path == mapped_orig_path, "complete maps final_path back to orchestrator path")
 
     db.close()
     print(f"ALL {PASS} CHECKS PASS")

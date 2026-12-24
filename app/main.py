@@ -405,6 +405,45 @@ def _worker_now():
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+def _worker_capabilities(worker_row: models.Worker) -> dict:
+    if not worker_row or not worker_row.capabilities:
+        return {}
+    try:
+        data = json.loads(worker_row.capabilities)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _worker_path_mappings(worker_row: models.Worker) -> dict:
+    caps = _worker_capabilities(worker_row)
+    raw = caps.get("path_mappings")
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for src, dst in raw.items():
+        if isinstance(src, str) and isinstance(dst, str) and src and dst:
+            out[src.rstrip("/") or "/"] = dst.rstrip("/") or "/"
+    return out
+
+
+def _map_path(path, mappings: dict):
+    if not path or not mappings:
+        return path
+    norm = str(path).replace("\\", "/")
+    for src in sorted(mappings, key=len, reverse=True):
+        if norm == src or norm.startswith(src + "/"):
+            return mappings[src] + norm[len(src):]
+    return path
+
+
+def _map_path_back(path, mappings: dict):
+    if not mappings:
+        return path
+    inverse = {dst: src for src, dst in mappings.items()}
+    return _map_path(path, inverse)
+
+
 def _requeue_expired_leases(db: Session) -> int:
     now = _worker_now()
     expired = (
@@ -521,6 +560,10 @@ def _claim_next_worker_job(db: Session, worker_row: models.Worker) -> dict | Non
                     os.path.dirname(media.full_path),
                     os.path.splitext(os.path.basename(media.full_path))[0] + container_ext,
                 )
+        path_mappings = _worker_path_mappings(worker_row)
+        worker_plan = json.loads(json.dumps(plan))
+        if isinstance(worker_plan.get("input"), dict):
+            worker_plan["input"]["path"] = _map_path(media.full_path, path_mappings)
         job = models.Job(
             media_file_id=media.id,
             worker_id=worker_row.id,
@@ -541,16 +584,20 @@ def _claim_next_worker_job(db: Session, worker_row: models.Worker) -> dict | Non
             "job_id": job.id,
             "media_id": media.id,
             "file_name": media.file_name,
-            "input_path": media.full_path,
-            "temp_path": media.library.temp_path if media.library else None,
-            "output_path": final_path,
+            "input_path": _map_path(media.full_path, path_mappings),
+            "temp_path": _map_path(media.library.temp_path if media.library else None, path_mappings),
+            "output_path": _map_path(final_path, path_mappings),
             "output_container": plan.get("container"),
-            "recycle": {"enabled": bool(recycle_enabled), "path": recycle_path if recycle_enabled else None},
+            "recycle": {
+                "enabled": bool(recycle_enabled),
+                "path": _map_path(recycle_path, path_mappings) if recycle_enabled else None,
+            },
             "container": plan.get("container"),
             "lease_seconds": WORKER_LEASE_SECONDS,
             "lease_expires_at": job.lease_expires_at.isoformat() if job.lease_expires_at else None,
             "attempt": job.attempt,
-            "job_plan": plan,
+            "job_plan": worker_plan,
+            "path_mappings": path_mappings,
         }
     return None
 
@@ -754,7 +801,9 @@ def worker_complete(
         if field in meta:
             setattr(media, field, meta.get(field))
 
-    final_path = data.get("final_path") or data.get("output_path") or media.full_path
+    path_mappings = _worker_path_mappings(worker_row)
+    raw_final_path = data.get("final_path") or data.get("output_path") or media.full_path
+    final_path = _map_path_back(raw_final_path, path_mappings)
     media.full_path = final_path
     media.file_name = data.get("file_name") or os.path.basename(final_path)
     media.summary_version = getattr(job_engine, "SUMMARY_VERSION", media.summary_version)

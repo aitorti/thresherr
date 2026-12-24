@@ -58,6 +58,24 @@ def _request(method, path, payload=None, headers=None, timeout=30):
         return exc.code, body
 
 
+def _path_mappings_from_env():
+    raw = os.environ.get("THRESHERR_PATH_MAPPINGS", "").strip()
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+    except Exception as exc:
+        logger.warning("Invalid THRESHERR_PATH_MAPPINGS JSON: %s", exc)
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    out = {}
+    for src, dst in data.items():
+        if isinstance(src, str) and isinstance(dst, str) and src and dst:
+            out[src.rstrip("/") or "/"] = dst.rstrip("/") or "/"
+    return out
+
+
 def _probe_capabilities():
     requested = hwaccel.requested_accel()
     ok, detail = hwaccel.probe(requested)
@@ -66,6 +84,7 @@ def _probe_capabilities():
     return {
         "accel": {"requested": requested, "effective": effective, "ok": ok, "detail": detail},
         "version": VERSION,
+        "path_mappings": _path_mappings_from_env(),
     }
 
 
