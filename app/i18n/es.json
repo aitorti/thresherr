@@ -515,5 +515,22 @@
   "fileinfo.history_verification": "Verificación",
   "settings.auto_und_title": "Resolución automática de idiomas desconocidos (und)",
   "settings.auto_und": "Resolver 'und' automáticamente (Whisper/fastText)",
-  "settings.auto_und_hint": "Al terminar un escaneo, analiza en segundo plano las pistas con idioma 'und': Whisper para audio y fastText para subtítulos de texto. Usa el servicio Whisper configurado; no bloquea la interfaz."
+  "settings.auto_und_hint": "Al terminar un escaneo, analiza en segundo plano las pistas con idioma 'und': Whisper para audio y fastText para subtítulos de texto. Usa el servicio Whisper configurado; no bloquea la interfaz.",
+  "nav.workers": "Workers",
+  "workers.title": "Agentes worker",
+  "workers.col.name": "Worker",
+  "workers.col.status": "Estado",
+  "workers.col.last_seen": "Última señal",
+  "workers.col.version": "Versión",
+  "workers.col.accel": "Aceleración",
+  "workers.col.job": "Trabajo actual",
+  "workers.col.actions": "Acciones",
+  "workers.state.idle": "Libre",
+  "workers.state.busy": "Trabajando",
+  "workers.state.offline": "Desconectado",
+  "workers.state.disabled": "Deshabilitado",
+  "workers.empty": "No hay workers registrados",
+  "workers.remove": "Eliminar",
+  "workers.confirm_remove": "¿Eliminar este worker?",
+  "workers.busy_error": "No se puede eliminar un worker con un trabajo en curso."
 }

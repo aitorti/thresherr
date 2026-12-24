@@ -3578,6 +3578,81 @@ def system_tasks(request: Request, db: Session = Depends(get_db)):
     )
 
 
+@app.get("/system/workers", response_class=HTMLResponse)
+def system_workers(request: Request, db: Session = Depends(get_db)):
+    stats = compute_global_stats(db)
+    fmt_dt = _make_fmt_dt(db)
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    stale_seconds = getattr(health, "WORKER_STALE_SECONDS", 90)
+    rows = []
+    active_by_worker = {}
+    try:
+        for job in db.query(models.Job).filter(models.Job.status.in_(("leased", "running"))).all():
+            active_by_worker[job.worker_id] = job
+    except Exception:
+        pass
+    for w in db.query(models.Worker).order_by(models.Worker.id.asc()).all():
+        age = (now - w.last_seen).total_seconds() if w.last_seen else None
+        online = age is not None and age <= stale_seconds
+        caps = {}
+        if w.capabilities:
+            try:
+                caps = json.loads(w.capabilities) or {}
+            except Exception:
+                caps = {}
+        accel = caps.get("accel") if isinstance(caps, dict) else {}
+        job = active_by_worker.get(w.id)
+        media = None
+        if job is not None:
+            media = db.query(models.MediaFile).filter(models.MediaFile.id == job.media_file_id).first()
+        rows.append({
+            "id": w.id,
+            "name": w.name,
+            "worker_key": w.worker_key,
+            "status": w.status,
+            "enabled": bool(w.enabled),
+            "version": w.version,
+            "online": bool(online),
+            "last_seen": fmt_dt(w.last_seen) if w.last_seen else None,
+            "age_seconds": int(age) if age is not None else None,
+            "accel_requested": accel.get("requested") if isinstance(accel, dict) else None,
+            "accel": accel.get("effective") if isinstance(accel, dict) else None,
+            "job_id": job.id if job else None,
+            "job_status": job.status if job else None,
+            "media_name": media.file_name if media else None,
+            "media_id": media.id if media else None,
+            "progress_pct": media.progress_pct if media else None,
+        })
+    return render(
+        request=request,
+        name="system_workers.html",
+        db=db,
+        **stats,
+        workers=rows,
+        error=request.query_params.get("error"),
+    )
+
+
+@app.post("/system/workers/{worker_id}/delete")
+def system_worker_delete(worker_id: int, db: Session = Depends(get_db)):
+    worker = db.query(models.Worker).filter(models.Worker.id == worker_id).first()
+    if worker:
+        active = (
+            db.query(models.Job)
+            .filter(models.Job.worker_id == worker_id, models.Job.status.in_(("leased", "running")))
+            .first()
+        )
+        if active:
+            return RedirectResponse(url="/system/workers?error=busy", status_code=303)
+        db.query(models.Job).filter(models.Job.worker_id == worker_id).update(
+            {models.Job.worker_id: None}, synchronize_session=False
+        )
+        db.delete(worker)
+        db.commit()
+        ui_logger.info("Worker removed via UI: id=%s", worker_id)
+    return RedirectResponse(url="/system/workers", status_code=303)
+
+
 @app.post("/system/tasks/scan/execute")
 def execute_scan_task():
     started = _start_scan_background()

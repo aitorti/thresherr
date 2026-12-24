@@ -515,5 +515,22 @@
   "fileinfo.history_verification": "Verification",
   "settings.auto_und_title": "Automatic unknown language resolution (und)",
   "settings.auto_und": "Automatically resolve 'und' (Whisper/fastText)",
-  "settings.auto_und_hint": "At the end of a scan, analyse 'und' tracks in the background: Whisper for audio and fastText for text subtitles. Uses the configured Whisper service; does not block the UI."
+  "settings.auto_und_hint": "At the end of a scan, analyse 'und' tracks in the background: Whisper for audio and fastText for text subtitles. Uses the configured Whisper service; does not block the UI.",
+  "nav.workers": "Workers",
+  "workers.title": "Worker agents",
+  "workers.col.name": "Worker",
+  "workers.col.status": "Status",
+  "workers.col.last_seen": "Last seen",
+  "workers.col.version": "Version",
+  "workers.col.accel": "Acceleration",
+  "workers.col.job": "Current job",
+  "workers.col.actions": "Actions",
+  "workers.state.idle": "Idle",
+  "workers.state.busy": "Working",
+  "workers.state.offline": "Offline",
+  "workers.state.disabled": "Disabled",
+  "workers.empty": "No workers registered",
+  "workers.remove": "Remove",
+  "workers.confirm_remove": "Remove this worker?",
+  "workers.busy_error": "Cannot remove a worker with a job in progress."
 }
