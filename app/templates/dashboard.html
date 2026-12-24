@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 
 {# Shared *arr-style macros (buttons, badges, actions) #}
-{% from "_macros.html" import enqueue_btn, dequeue_btn, rescan_btn, inspect_btn, primary_actions, status_badge, poster_placeholder with context %}
+{% from "_macros.html" import enqueue_btn, dequeue_btn, rescan_btn, inspect_btn, primary_actions, status_badge, poster_placeholder, spam_badge, audio_tracks, subtitle_tracks, size_pair with context %}
 
 {% block content %}
 {# Shared *arr-style macros (buttons, badges, actions) #}
-{% from "_macros.html" import enqueue_btn, dequeue_btn, rescan_btn, inspect_btn, primary_actions, status_badge, poster_placeholder with context %}
+{% from "_macros.html" import enqueue_btn, dequeue_btn, rescan_btn, inspect_btn, primary_actions, status_badge, poster_placeholder, spam_badge, audio_tracks, subtitle_tracks, size_pair with context %}
 
 {# ------------------------------------------------------------------ #}
 {# Page header: title + Scan for New Media (primary action)           #}
@@ -184,27 +184,21 @@
             data-und-blocked="{% if (file.audio_languages and "und" in file.audio_languages) or (file.subtitle_languages and "und" in file.subtitle_languages) %}{% if not file.stream_overrides %}true{% else %}false{% endif %}{% else %}false{% endif %}"
        data-profile-compliant="{{ 'true' if file.profile_compliant else 'false' }}"
        data-source-changed="{{ 'true' if file.source_changed_at else 'false' }}" data-unreadable="{{ 'true' if file.unreadable_at else 'false' }}">
-          <td class="px-4 py-3 font-semibold text-slate-100 truncate max-w-[280px]" data-field="file_name" title="{{ file.file_name }}">{{ file.file_name }} <span class="spam-badge {% if not file.metadata_spam %}hidden{% endif %} ml-1 px-1.5 py-0.5 rounded bg-amber-900/40 text-amber-300 border border-amber-700/60 text-[9px] font-bold uppercase align-middle" title="{{ t('filter.spam') }}">⚠ spam</span></td>
+          <td class="px-4 py-3 font-semibold text-slate-100 max-w-[280px]">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="truncate" data-field="file_name" title="{{ file.file_name }}">{{ file.file_name }}</span>
+              {{ spam_badge(file) }}
+            </div>
+          </td>
           <td class="px-4 py-3 text-slate-400 font-mono whitespace-nowrap">{{ file.year or '—' }}</td>
           <td class="px-4 py-3 text-slate-500 font-mono italic whitespace-nowrap">{{ file.library.name if file.library else '—' }}</td>
-          <td class="px-4 py-3 text-slate-400 font-mono whitespace-nowrap" data-field="resolution">{{ file.resolution or '—' }}</td>
+          <td class="px-4 py-3 whitespace-nowrap">
+            <div class="text-slate-400 font-mono" data-field="resolution">{{ file.resolution or '—' }}</div>
+            <div class="text-[10px] text-slate-500" data-field="video_codec">{{ video_codec_label(file.video_codec) or '—' }}</div>
+          </td>
           <td class="px-4 py-3 text-right text-slate-200 font-mono whitespace-nowrap">{{ (file.size_original / 1048576)|round(0)|int if file.size_original is not none else '—' }} MB</td>
-          <td class="px-4 py-3">
-            <div class="text-blue-400 font-medium uppercase text-xs" data-field="audio_codec">{{ audio_codec_label(file.audio_codec) or '—' }}</div>
-            <div class="text-[10px] text-slate-400 italic mt-0.5" data-field="audio_languages">
-              {%- for lang in file.audio_languages_list -%}
-                <span{% if lang in file.audio_override_langs %} class="text-amber-400 font-bold" title="{{ t('dash.override_title') }}"{% endif %}>{{ lang }}</span>{% if not loop.last %}, {% endif %}
-              {%- endfor -%}
-            </div>
-          </td>
-          <td class="px-4 py-3">
-            <div class="text-green-400 font-medium uppercase text-xs" data-field="subtitle_codec">{{ sub_codec_label(file.subtitle_codec) or '—' }}</div>
-            <div class="text-[10px] text-slate-400 italic mt-0.5" data-field="subtitle_languages">
-              {%- for lang in file.subtitle_languages_list -%}
-                <span{% if lang in file.subtitle_override_langs %} class="text-amber-400 font-bold" title="{{ t('dash.override_title') }}"{% endif %}>{{ lang }}</span>{% if not loop.last %}, {% endif %}
-              {%- endfor -%}
-            </div>
-          </td>
+          <td class="px-4 py-3">{{ audio_tracks(file) }}</td>
+          <td class="px-4 py-3">{{ subtitle_tracks(file) }}</td>
           <td class="px-4 py-3 text-right text-slate-300 font-mono whitespace-nowrap" data-field="size_final">
             {% if file.status == 'completed' and file.size_final is not none %}
               <span class="text-green-400">{{ (file.size_final / 1048576)|round(0)|int }} MB</span>
@@ -248,17 +242,17 @@
     <div class="p-2.5 flex-1 flex flex-col gap-1.5">
       <div class="flex items-center gap-1.5 min-w-0">
         <div class="text-xs font-semibold text-slate-100 truncate" data-field="file_name" title="{{ file.file_name }}">{{ file.file_name }}</div>
-        <span class="spam-badge {% if not file.metadata_spam %}hidden{% endif %} shrink-0 px-1.5 py-0.5 rounded bg-amber-900/40 text-amber-300 border border-amber-700/60 text-[9px] font-bold uppercase" title="{{ t('filter.spam') }}">⚠ spam</span>
+        {{ spam_badge(file) }}
       </div>
-      <div class="text-[10px] text-slate-500 font-mono" data-field="poster_meta">
-        {{ file.year or '—' }} · {{ file.resolution or '—' }} · {{ (file.size_original / 1048576)|round(0)|int if file.size_original is not none else '—' }} MB
+      <div class="text-[11px] text-slate-400">
+        {{ file.year or '—' }} · {{ file.library.name if file.library else '—' }}
       </div>
-      <div class="text-[10px] text-slate-500 truncate" title="{{ file.audio_languages or '' }}">{{ t('dash.col.audio') }}: <span data-field="audio_languages">
-        {%- for lang in file.audio_languages_list -%}<span{% if lang in file.audio_override_langs %} class="text-amber-400 font-bold" title="{{ t('dash.override_title') }}"{% endif %}>{{ lang }}</span>{% if not loop.last %}, {% endif %}{%- endfor -%}
-      </span></div>
-      <div class="text-[10px] text-slate-500 truncate" title="{{ file.subtitle_languages or '' }}">{{ t('dash.col.subtitles') }}: <span data-field="subtitle_languages">
-        {%- for lang in file.subtitle_languages_list -%}<span{% if lang in file.subtitle_override_langs %} class="text-amber-400 font-bold" title="{{ t('dash.override_title') }}"{% endif %}>{{ lang }}</span>{% if not loop.last %}, {% endif %}{%- endfor -%}
-      </span></div>
+      <div class="text-[11px] text-slate-400">
+        <span data-field="resolution">{{ file.resolution or '—' }}</span> · <span class="text-slate-300" data-field="video_codec">{{ video_codec_label(file.video_codec) or '—' }}</span>
+      </div>
+      {{ audio_tracks(file) }}
+      {{ subtitle_tracks(file) }}
+      {{ size_pair(file) }}
       <div data-role="progress" data-media-id="{{ file.id }}" class="{% if file.status != 'processing' %}hidden{% endif %}">
         <div class="h-1 w-full bg-slate-700 rounded-full overflow-hidden">
           <div class="progress-fill h-full bg-blue-500 rounded-full transition-all duration-500" style="width: {{ ((file.progress_pct or 0)|round(0)|int) if file.status == 'processing' else 0 }}%"></div>
@@ -295,17 +289,16 @@
     <div class="flex-1 min-w-0">
       <div class="flex items-center gap-2 min-w-0">
         <div class="font-semibold text-slate-100 truncate" data-field="file_name" title="{{ file.file_name }}">{{ file.file_name }}</div>
-        <span class="spam-badge {% if not file.metadata_spam %}hidden{% endif %} shrink-0 px-1.5 py-0.5 rounded bg-amber-900/40 text-amber-300 border border-amber-700/60 text-[9px] font-bold uppercase" title="{{ t('filter.spam') }}">⚠ spam</span>
+        {{ spam_badge(file) }}
       </div>
-      <div class="text-xs text-slate-400 mt-0.5" data-field="overview_meta">
-        {{ file.year or '—' }} · {{ file.resolution or '—' }} · {{ video_codec_label(file.video_codec) or '—' }} ·
-        {{ audio_codec_label(file.audio_codec) or '—' }} ({% for lang in file.audio_languages_list %}{{ lang }}{% if not loop.last %}, {% endif %}{% endfor %}) ·
-        {{ sub_codec_label(file.subtitle_codec) or '—' }} ({% for lang in file.subtitle_languages_list %}{{ lang }}{% if not loop.last %}, {% endif %}{% endfor %})
+      <div class="text-xs text-slate-400 mt-0.5">
+        {{ file.year or '—' }} · {{ file.library.name if file.library else '—' }} ·
+        <span data-field="resolution">{{ file.resolution or '—' }}</span> ·
+        <span class="text-slate-300" data-field="video_codec">{{ video_codec_label(file.video_codec) or '—' }}</span>
       </div>
-      <div class="text-[10px] text-slate-500 mt-0.5 font-mono">
-        {{ file.library.name if file.library else '—' }} · {{ (file.size_original / 1048576)|round(0)|int if file.size_original is not none else '—' }} MB
-        {% if file.status == 'completed' and file.size_final is not none %} → {{ (file.size_final / 1048576)|round(0)|int }} MB{% endif %}
-      </div>
+      <div class="mt-1">{{ audio_tracks(file) }}</div>
+      <div class="mt-1">{{ subtitle_tracks(file) }}</div>
+      <div class="mt-1">{{ size_pair(file) }}</div>
       <div data-role="progress" data-media-id="{{ file.id }}" class="mt-1 {% if file.status != 'processing' %}hidden{% endif %}">
         <div class="h-1 w-full bg-slate-700 rounded-full overflow-hidden">
           <div class="progress-fill h-full bg-blue-500 rounded-full transition-all duration-500" style="width: {{ ((file.progress_pct or 0)|round(0)|int) if file.status == 'processing' else 0 }}%"></div>
@@ -716,6 +709,7 @@
     const ROW_TEXT_FIELDS = {
       file_name: (d) => d.file_name || "—",
       resolution: (d) => d.resolution || "—",
+      video_codec: (d) => d.video_codec || "—",
       audio_codec: (d) => d.audio_codec || "—",
       audio_languages: (d) => d.audio_languages || "-",
       subtitle_codec: (d) => subLabel(d.subtitle_codec),
