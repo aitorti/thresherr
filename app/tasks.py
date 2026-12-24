@@ -22,6 +22,8 @@ from scanner import scan_libraries, clear_stale_scanning
 import backups
 import settings
 import language_detect
+import auto_language
+import threading
 import connect
 from logging_setup import get_logger
 
@@ -36,6 +38,33 @@ ALL_TASKS = (TASK_SCAN, TASK_RECYCLE, TASK_BACKUP)
 
 def _utcnow_naive() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
+
+# Auto-und background resolution (optional setting, default off).
+_auto_und_lock = threading.Lock()
+
+
+def _start_auto_und_background() -> bool:
+    if not _auto_und_lock.acquire(blocking=False):
+        return False
+
+    def _run() -> None:
+        from database import SessionLocal
+        work_db = SessionLocal()
+        try:
+            base_url = settings.get_setting(
+                work_db, "whisper_base_url", auto_language.WHISPER_DEFAULT_URL
+            ) or ""
+            n = auto_language.auto_resolve_und(work_db, base_url)
+            logger.info("Auto-und resolution finished: %s file(s) resolved", n)
+        except Exception:
+            logger.exception("Auto-und resolution crashed")
+        finally:
+            work_db.close()
+            _auto_und_lock.release()
+
+    threading.Thread(target=_run, name="thresherr-auto-und", daemon=True).start()
+    return True
+
 
 def auto_enqueue_spam_only(db) -> int:
     """Queue pending files whose ONLY problem is spam in their metadata.
@@ -236,6 +265,8 @@ def run_scan(db, progress=None) -> dict:
         new_count = counters["new"]
         cascade = run_language_cascade(db)
         auto_queued = auto_enqueue_spam_only(db)
+        if (settings.get_setting(db, "auto_resolve_und", "0") or "0") == "1":
+            _start_auto_und_background()
         duration = round(time.monotonic() - start, 1)
         resolved = cascade["mkvinfo"] + cascade["mediainfo"]
         result = f"{new_count} new file(s)"

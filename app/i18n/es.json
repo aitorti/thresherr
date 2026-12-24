@@ -512,5 +512,8 @@
   "fileinfo.history_empty": "Sin histórico de procesados",
   "fileinfo.history_loading": "Cargando histórico…",
   "fileinfo.history_error": "No se pudo cargar el histórico",
-  "fileinfo.history_verification": "Verificación"
+  "fileinfo.history_verification": "Verificación",
+  "settings.auto_und_title": "Resolución automática de idiomas desconocidos (und)",
+  "settings.auto_und": "Resolver 'und' automáticamente (Whisper/fastText)",
+  "settings.auto_und_hint": "Al terminar un escaneo, analiza en segundo plano las pistas con idioma 'und': Whisper para audio y fastText para subtítulos de texto. Usa el servicio Whisper configurado; no bloquea la interfaz."
 }

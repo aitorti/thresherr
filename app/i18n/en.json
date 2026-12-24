@@ -512,5 +512,8 @@
   "fileinfo.history_empty": "No processing history",
   "fileinfo.history_loading": "Loading history…",
   "fileinfo.history_error": "Could not load history",
-  "fileinfo.history_verification": "Verification"
+  "fileinfo.history_verification": "Verification",
+  "settings.auto_und_title": "Automatic unknown language resolution (und)",
+  "settings.auto_und": "Automatically resolve 'und' (Whisper/fastText)",
+  "settings.auto_und_hint": "At the end of a scan, analyse 'und' tracks in the background: Whisper for audio and fastText for text subtitles. Uses the configured Whisper service; does not block the UI."
 }

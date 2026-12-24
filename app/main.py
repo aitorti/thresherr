@@ -3727,6 +3727,7 @@ def get_settings_media_management(
         recycle_days=_get_setting(db, "recycle_bin_days", "7"),
         recycle_stats=_recycle_stats(recycle_path),
         auto_enqueue_spam=_get_setting(db, "auto_enqueue_spam", "0"),
+        auto_resolve_und=_get_setting(db, "auto_resolve_und", "0"),
     )
 
 
@@ -3738,6 +3739,7 @@ def save_settings_media_management(
     recycle_bin_path: str = Form(""),
     recycle_bin_days: str = Form("7"),
     auto_enqueue_spam: str = Form(None),
+    auto_resolve_und: str = Form(None),
     db: Session = Depends(get_db),
 ):
     _set_setting(db, "naming_enabled", "1" if naming_enabled else "0")
@@ -3757,6 +3759,10 @@ def save_settings_media_management(
     _set_setting(db, "auto_enqueue_spam", "1" if auto_enqueue_spam else "0")
     ui_logger.info(
         "Auto-enqueue spam-only config saved (enabled=%s)", bool(auto_enqueue_spam)
+    )
+    _set_setting(db, "auto_resolve_und", "1" if auto_resolve_und else "0")
+    ui_logger.info(
+        "Auto-resolve und config saved (enabled=%s)", bool(auto_resolve_und)
     )
     ui_logger.info(
         "Recycle bin config saved (enabled=%s, path=%s, days=%s)",

@@ -131,6 +131,21 @@
       <p class="text-xs text-slate-500 mb-3 ml-6">{{ t('settings.auto_enqueue_spam_hint') }}</p>
     </div>
 
+    <div class="border-t border-slate-800 pt-5">
+      {# ------------------------------------------------------------ #}
+      {# Automatic und resolution                                      #}
+      {# ------------------------------------------------------------ #}
+      <h2 class="text-sm font-bold text-slate-200 mb-1">{{ t('settings.auto_und_title') }}</h2>
+
+      <label class="flex items-center gap-2 cursor-pointer mt-3">
+        <input type="checkbox" name="auto_resolve_und" value="1"
+               {% if auto_resolve_und == '1' %}checked{% endif %}
+               class="w-4 h-4 accent-amber-500">
+        <span class="text-sm font-semibold text-slate-200">{{ t('settings.auto_und') }}</span>
+      </label>
+      <p class="text-xs text-slate-500 mb-3 ml-6">{{ t('settings.auto_und_hint') }}</p>
+    </div>
+
     <button type="submit"
             class="px-4 py-2 rounded-md bg-amber-600 text-sm text-slate-950 font-bold hover:bg-amber-500 transition-colors">
       {{ t('settings.save') }}
