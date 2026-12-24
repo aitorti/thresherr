@@ -1375,7 +1375,7 @@
         (STATUS_STYLES[status] || STATUS_STYLES.pending);
       el.textContent = I18N.status[status] || status || "—";
     }
-    function addSimBlock(container, title, lines) {
+    function addSimBlock(container, title, lines, asHtml) {
       const h = document.createElement("div");
       h.className = "text-[10px] font-bold uppercase tracking-widest text-slate-500 mt-3 mb-1";
       h.textContent = title;
@@ -1384,25 +1384,40 @@
       arr.forEach((line) => {
         const d = document.createElement("div");
         d.className = "font-mono text-xs text-slate-300 break-words";
-        d.textContent = line;
+        if (asHtml) d.innerHTML = line;
+        else d.textContent = line;
         container.appendChild(d);
       });
     }
+    function escHtml(v) {
+      return String(v == null ? "" : v).replace(/[&<>"']/g, (c) => (
+        { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+      ));
+    }
+    const SIM_ACTION_CLASSES = {
+      copy: "bg-emerald-900/40 text-emerald-300 border-emerald-700/60",
+      remove: "bg-red-900/40 text-red-300 border-red-700/60",
+      transcode: "bg-amber-900/40 text-amber-300 border-amber-700/60",
+    };
     function simActionLabel(action) {
       if (action === "transcode") return I18N.simTranscode;
       if (action === "remove") return I18N.simRemove;
       return I18N.simCopy;
     }
+    function actionBadge(action) {
+      const cls = SIM_ACTION_CLASSES[action] || "bg-slate-700/60 text-slate-300 border-slate-600/50";
+      return `<span class="ml-1 inline-block px-1.5 py-0.5 rounded text-[10px] font-bold font-sans uppercase border ${cls}">${escHtml(simActionLabel(action))}</span>`;
+    }
     function trackSimLine(t, planned) {
       const parts = [`#${t.index}`, t.language || "und", t.codec || ""];
       if (t.channels) parts.push(`${t.channels}ch`);
       if (t.sub_type) parts.push(t.sub_type);
-      let line = parts.filter(Boolean).join(" · ");
+      let line = escHtml(parts.filter(Boolean).join(" · "));
       if (planned) {
-        if (t.out_title) line += ` → ${t.out_title}`;
+        if (t.out_title) line += ` → ${escHtml(t.out_title)}`;
       } else {
-        if (t.title) line += ` · "${t.title}"`;
-        if (t.action) line += ` [${simActionLabel(t.action)}]`;
+        if (t.title) line += ` · "${escHtml(t.title)}"`;
+        if (t.action) line += ` ${actionBadge(t.action)}`;
       }
       return line;
     }
@@ -1415,19 +1430,19 @@
       const plan = data.planned || {};
       addSimBlock(curEl, I18N.simContainer, [cur.container]);
       const cv = cur.video || {};
-      let curVideoLine = [cv.codec_label || cv.codec, cv.resolution,
-         cv.bitrate ? Math.round(cv.bitrate / 1000) + " kbps" : null].filter(Boolean).join(" · ");
-      if (cv.action) curVideoLine += ` [${simActionLabel(cv.action)}]`;
-      addSimBlock(curEl, I18N.simVideo, [curVideoLine]);
-      addSimBlock(curEl, I18N.simAudio, (cur.audio || []).map((t) => trackSimLine(t, false)));
-      addSimBlock(curEl, I18N.simSubs, (cur.subtitles || []).map((t) => trackSimLine(t, false)));
+      let curVideoLine = escHtml([cv.codec_label || cv.codec, cv.resolution,
+         cv.bitrate ? Math.round(cv.bitrate / 1000) + " kbps" : null].filter(Boolean).join(" · "));
+      if (cv.action) curVideoLine += ` ${actionBadge(cv.action)}`;
+      addSimBlock(curEl, I18N.simVideo, [curVideoLine], true);
+      addSimBlock(curEl, I18N.simAudio, (cur.audio || []).map((t) => trackSimLine(t, false)), true);
+      addSimBlock(curEl, I18N.simSubs, (cur.subtitles || []).map((t) => trackSimLine(t, false)), true);
       addSimBlock(planEl, I18N.simContainer, [plan.container]);
       const pv = plan.video || {};
       addSimBlock(planEl, I18N.simVideo, [
         [pv.codec_label || pv.codec, pv.resolution].filter(Boolean).join(" · ")
       ]);
-      addSimBlock(planEl, I18N.simAudio, (plan.audio || []).map((t) => trackSimLine(t, true)));
-      addSimBlock(planEl, I18N.simSubs, (plan.subtitles || []).map((t) => trackSimLine(t, true)));
+      addSimBlock(planEl, I18N.simAudio, (plan.audio || []).map((t) => trackSimLine(t, true)), true);
+      addSimBlock(planEl, I18N.simSubs, (plan.subtitles || []).map((t) => trackSimLine(t, true)), true);
       addSimBlock(planEl, I18N.simCleanup, [I18N.yes + (data.spam_count ? ` (${data.spam_count})` : "")]);
     }
     function showInfo(data) {
