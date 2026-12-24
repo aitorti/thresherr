@@ -51,6 +51,18 @@ Designed to be lightweight and professional (perfect for **DietPi** or low-resou
 
 ---
 
-## 🚀 Installation (Coming Soon)
+## 🚀 Installation
+
+The base `docker-compose.yml` runs the app (orchestrator, SQLite + UI) and an
+HTTP worker agent without database access. Machine-specific values live in
+untracked `.env` and `docker-compose.override.yml` files.
+
 ```bash
-docker-compose up -d
+cp .env.example .env            # adjust ports and media/temp paths
+# Start the app once, open Settings → General and copy the API key.
+# Set THRESHERR_API_KEY in .env (or docker-compose.override.yml), then:
+docker compose up -d
+```
+
+See [docs/worker-agent.md](docs/worker-agent.md) for the worker protocol,
+leases/retries, remote path mappings and the workshop/dev setup.
