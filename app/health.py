@@ -177,6 +177,7 @@ def worker_state(db) -> dict:
     """
     hb = parse_setting_ts(_get_setting(db, "worker_heartbeat"))
     started = parse_setting_ts(_get_setting(db, "worker_started_at"))
+    paused = (_get_setting(db, "worker_paused") or "0") == "1"
     now = utcnow_naive()
 
     busy = (
@@ -211,6 +212,7 @@ def worker_state(db) -> dict:
         "started_at": started,
         "busy_file": busy.file_name if busy else None,
         "busy_minutes": busy_minutes,
+        "paused": paused,
     }
 
 

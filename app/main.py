@@ -3606,6 +3606,22 @@ def _naming_library_rows(db) -> list:
     ]
 
 
+@app.post("/system/worker/pause")
+def pause_worker(request: Request, db: Session = Depends(get_db)):
+    _set_setting(db, "worker_paused", "1")
+    db.commit()
+    ui_logger.info("Worker paused via UI")
+    return RedirectResponse(url=request.headers.get("referer", "/system/status"), status_code=303)
+
+
+@app.post("/system/worker/resume")
+def resume_worker(request: Request, db: Session = Depends(get_db)):
+    _set_setting(db, "worker_paused", "0")
+    db.commit()
+    ui_logger.info("Worker resumed via UI")
+    return RedirectResponse(url=request.headers.get("referer", "/system/status"), status_code=303)
+
+
 @app.get("/settings/media-management", response_class=HTMLResponse)
 def get_settings_media_management(
     request: Request, db: Session = Depends(get_db)

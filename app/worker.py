@@ -2134,6 +2134,10 @@ def run_worker():
             # Recover jobs stuck in 'processing' (crashed/killed worker)
             requeue_stale_processing(db)
 
+            if (settings.get_setting(db, "worker_paused", "0") or "0") == "1":
+                time.sleep(WORKER_SLEEP_SECONDS)
+                continue
+
             job = claim_next_job(db)
 
             if not job:

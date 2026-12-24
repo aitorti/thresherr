@@ -9,7 +9,11 @@
   {# Worker state banner (compact, same source as System -> Status) #}
   <div class="flex items-center gap-2 mb-4 text-sm">
     <span class="text-slate-400">{{ t('status.worker') }}:</span>
-    {% if worker.state == 'running' %}
+    {% if worker.paused %}
+      <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-bold bg-amber-900/60 text-amber-300 border border-amber-700">
+        <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>{{ t('status.worker.paused') }}
+      </span>
+    {% elif worker.state == 'running' %}
       <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-bold bg-green-900/60 text-green-300 border border-green-700">
         <span class="w-1.5 h-1.5 rounded-full bg-green-400"></span>{{ t('status.worker.running') }}
       </span>
@@ -29,6 +33,12 @@
     {% if worker.busy_file %}
       <span class="text-xs text-slate-500 truncate" title="{{ worker.busy_file }}">· {{ worker.busy_file }}</span>
     {% endif %}
+    <form method="post" action="/system/worker/{{ 'resume' if worker.paused else 'pause' }}" class="ml-auto">
+      <button type="submit"
+              class="px-3 py-1 rounded-md text-xs font-bold border transition-colors {% if worker.paused %}bg-emerald-600 text-slate-950 border-emerald-500 hover:bg-emerald-500{% else %}bg-amber-600 text-slate-950 border-amber-500 hover:bg-amber-500{% endif %}">
+        {% if worker.paused %}{{ t('status.worker.resume') }}{% else %}{{ t('status.worker.pause') }}{% endif %}
+      </button>
+    </form>
   </div>
 
   <div class="rounded-lg border border-slate-700 bg-slate-900 overflow-hidden">

@@ -502,5 +502,9 @@
   "fileinfo.sim_removed": "Se eliminan",
   "fileinfo.sim_cleanup": "Limpieza de metadatos",
   "fileinfo.sim_none": "—",
-  "fileinfo.sim_remove": "eliminar"
+  "fileinfo.sim_remove": "eliminar",
+  "status.worker.paused": "Pausado",
+  "status.worker.pause": "Pausar worker",
+  "status.worker.resume": "Reanudar worker",
+  "status.worker.control": "Control"
 }
