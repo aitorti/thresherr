@@ -757,7 +757,7 @@ def worker_complete(
     final_path = data.get("final_path") or data.get("output_path") or media.full_path
     media.full_path = final_path
     media.file_name = data.get("file_name") or os.path.basename(final_path)
-    media.summary_version = getattr(worker, "SUMMARY_VERSION", media.summary_version)
+    media.summary_version = getattr(job_engine, "SUMMARY_VERSION", media.summary_version)
     media.status = "completed"
     if data.get("size_final") is not None:
         media.size_final = data.get("size_final")
