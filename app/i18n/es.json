@@ -532,5 +532,7 @@
   "workers.empty": "No hay workers registrados",
   "workers.remove": "Eliminar",
   "workers.confirm_remove": "¿Eliminar este worker?",
-  "workers.busy_error": "No se puede eliminar un worker con un trabajo en curso."
+  "workers.busy_error": "No se puede eliminar un worker con un trabajo en curso.",
+  "workers.col.capabilities": "Capacidades",
+  "workers.col.registered": "Alta"
 }

@@ -3670,6 +3670,12 @@ def system_workers(request: Request, db: Session = Depends(get_db)):
             "status": w.status,
             "enabled": bool(w.enabled),
             "version": w.version,
+            "created_at": fmt_dt(w.created_at) if w.created_at else None,
+            "path_mappings": (
+                caps.get("path_mappings")
+                if isinstance(caps, dict) and isinstance(caps.get("path_mappings"), dict)
+                else {}
+            ),
             "online": bool(online),
             "last_seen": fmt_dt(w.last_seen) if w.last_seen else None,
             "age_seconds": int(age) if age is not None else None,
@@ -3687,6 +3693,7 @@ def system_workers(request: Request, db: Session = Depends(get_db)):
         db=db,
         **stats,
         workers=rows,
+        worker=health.worker_state(db),
         error=request.query_params.get("error"),
     )
 

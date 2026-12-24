@@ -532,5 +532,7 @@
   "workers.empty": "No workers registered",
   "workers.remove": "Remove",
   "workers.confirm_remove": "Remove this worker?",
-  "workers.busy_error": "Cannot remove a worker with a job in progress."
+  "workers.busy_error": "Cannot remove a worker with a job in progress.",
+  "workers.col.capabilities": "Capabilities",
+  "workers.col.registered": "Registered"
 }
