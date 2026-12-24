@@ -21,5 +21,9 @@ RUN mkdir -p /opt/thresherr/models \
  && ls -l /opt/thresherr/models
 COPY ./app /app
 
+# The app never writes temp media; this empty directory only lets the UI's
+# temp-path picker browse /temp. Real temp storage is mounted in the worker.
+RUN mkdir -p /temp
+
 EXPOSE 8000
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]

@@ -58,7 +58,7 @@ HTTP worker agent without database access. Machine-specific values live in
 untracked `.env` and `docker-compose.override.yml` files.
 
 ```bash
-cp .env.example .env            # adjust ports and media/temp paths
+cp .env.example .env            # adjust ports, media paths, worker temp path
 # Start the app once, open Settings → General and copy the API key.
 # Set THRESHERR_API_KEY in .env (or docker-compose.override.yml), then:
 docker compose up -d

@@ -41,7 +41,8 @@ paused, claim returns no job but the worker keeps heartbeating.
 `docker-compose.yml` is the generic base. Machine-specific values live in
 untracked files:
 
-- `.env` — project/container names, port, media/temp paths, worker name.
+- `.env` — project/container names, port, media paths, worker name.
+  `TEMP_HOST` is used by the **worker only**; the app does not mount it.
 - `docker-compose.override.yml` — hwaccel backend and `THRESHERR_API_KEY`
   (bootstrap key for worker registration; never commit it).
 
@@ -81,8 +82,40 @@ WORKER_NAME=dev-worker
 The worker container intentionally does not mount the database. It mounts:
 
 - application code (`./app`)
-- the media library and temp directory
+- the media library
+- the worker-only temp directory (`TEMP_HOST` → `/temp`)
 - `./data/recycle_bin` and `./data/worker` (persistent token)
+
+The app container does not mount `TEMP_HOST`; it only keeps an empty `/temp`
+directory so the library form's temp-path picker can browse it. It never writes
+media temporaries: FFmpeg and the `.thresherr.*` working files live on the
+worker.
+
+## Split install (app on media-server, worker on another machine)
+
+When the app and worker run on different hosts:
+
+1. On the **app host** start only the `app` service; do not start its local
+   `worker` (`docker compose up -d --build app`). Only the app needs `/data`
+   and the media mounts. It does **not** need a host temp directory.
+2. Add one compose override per extra disk, for example:
+
+   ```yaml
+   services:
+     app:
+       volumes:
+         - /mnt/HDD_3TB/tv:/media/tv
+   ```
+
+3. On the **worker host** mount the shared media read/write at the same
+   container paths (`/media/movies`, `/media/tv`) or use
+   `THRESHERR_PATH_MAPPINGS`. Mount a fast local disk as `/temp` there, and
+   point the worker at the app with `THRESHERR_ORCHESTRATOR_URL`.
+4. Register the worker with the app's API key (`THRESHERR_API_KEY`). The worker
+   token is persisted in `/data/worker/token`.
+5. For a remote worker, remember that `/data/recycle_bin` is local to the
+   worker unless mapped/shared; map it with `THRESHERR_PATH_MAPPINGS` or mount a
+   shared recycle directory if the app must see recycled originals.
 
 ## Remote workers and path mappings
 
