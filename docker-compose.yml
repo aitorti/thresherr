@@ -41,6 +41,7 @@ services:
       THRESHERR_ARR_READ_ONLY: "1"
       THRESHERR_ORCHESTRATOR_URL: "http://app:8000"
       THRESHERR_WORKER_NAME: "dev-worker"
+      THRESHERR_WORKER_TOKEN_FILE: "/data/worker/token"
     command: ["python", "worker_agent.py"]
     # ── Límite de CPU opcional (red de seguridad) ─────────────────────
     # El escaneo y el transcode pueden saturar el host en bibliotecas
@@ -66,6 +67,8 @@ services:
 #      - /mnt/:/media
       - /mnt/test500gb:/media/test_g
       - /temp:/temp
+      - ./data/recycle_bin:/data/recycle_bin
+      - ./data/worker:/data/worker
     depends_on:
       - app
     restart: unless-stopped
