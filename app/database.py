@@ -175,6 +175,11 @@ def _ensure_schema_columns() -> None:
             lcols = [
                 r[1] for r in con.execute("PRAGMA table_info(libraries)")
             ]
+            wcols = [r[1] for r in con.execute("PRAGMA table_info(workers)")]
+            if wcols and "metrics" not in wcols:
+                con.execute("ALTER TABLE workers ADD COLUMN metrics TEXT")
+                con.commit()
+                print("[database] added column workers.metrics")
             if lcols and "arr_instance_id" not in lcols:
                 con.execute(
                     "ALTER TABLE libraries ADD COLUMN arr_instance_id INTEGER"

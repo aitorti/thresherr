@@ -15,6 +15,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from datetime import datetime, timezone
 
 import engine
 import hwaccel
@@ -29,6 +30,33 @@ TOKEN_FILE = os.environ.get("THRESHERR_WORKER_TOKEN_FILE", "/tmp/thresherr_worke
 HEARTBEAT_INTERVAL = int(os.environ.get("THRESHERR_WORKER_HEARTBEAT", "10"))
 CLAIM_WAIT = int(os.environ.get("THRESHERR_WORKER_CLAIM_WAIT", "25"))
 VERSION = "2.0"
+
+METRICS = {
+    "jobs_completed": 0,
+    "jobs_failed": 0,
+    "last_job_id": None,
+    "last_completed_at": None,
+    "last_failed_at": None,
+    "last_error": None,
+}
+
+
+def _utc_iso():
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def _mark_failed(job_id, error):
+    METRICS["jobs_failed"] = int(METRICS.get("jobs_failed", 0)) + 1
+    METRICS["last_job_id"] = job_id
+    METRICS["last_failed_at"] = _utc_iso()
+    METRICS["last_error"] = str(error)[:500]
+
+
+def _mark_completed(job_id):
+    METRICS["jobs_completed"] = int(METRICS.get("jobs_completed", 0)) + 1
+    METRICS["last_job_id"] = job_id
+    METRICS["last_completed_at"] = _utc_iso()
+    METRICS["last_error"] = None
 
 
 class AuthError(Exception):
@@ -110,6 +138,7 @@ def heartbeat(token, caps, active_job_id=None):
         "status": "busy" if active_job_id else "idle",
         "version": VERSION,
         "capabilities": caps,
+        "metrics": dict(METRICS),
     }
     if active_job_id is not None:
         payload["active_job_id"] = active_job_id
@@ -128,7 +157,7 @@ def register(caps=None):
     st, data = _request(
         "POST",
         "/api/worker/register",
-        {"name": WORKER_NAME, "version": VERSION, "capabilities": caps},
+        {"name": WORKER_NAME, "version": VERSION, "capabilities": caps, "metrics": dict(METRICS)},
         {"X-Api-Key": API_KEY},
     )
     if st != 200:
@@ -237,6 +266,7 @@ def run_job(job, token, caps):
         logger.info("Job %s verification: %s", job_id, verification)
         if verification != "ok":
             _remove_file(temp_output)
+            _mark_failed(job_id, verification)
             _report_fail(job_id, token, verification, verification)
             return
         if recycle.get("enabled") and recycle.get("path"):
@@ -269,10 +299,12 @@ def run_job(job, token, caps):
         if code != 200:
             logger.error("complete failed for job %s: HTTP %s %s", job_id, code, data)
         else:
+            _mark_completed(job_id)
             logger.info("Job %s completed", job_id)
     except Exception as exc:
         logger.exception("Job %s failed", job_id)
         _remove_file(temp_output)
+        _mark_failed(job_id, f"worker exception: {exc}")
         _report_fail(job_id, token, f"worker exception: {exc}", "failed: worker exception")
     finally:
         stop.set()

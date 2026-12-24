@@ -168,6 +168,11 @@
                     {% if path.startswith('/system/workers') %} bg-slate-800 text-amber-300 border border-slate-700 {% else %} text-slate-200 hover:bg-slate-800/60 {% endif %}">
             {{ t('nav.workers') }}
           </a>
+          <a href="/system/jobs"
+             class="block px-3 py-2 rounded-md mb-1 transition-colors
+                    {% if path.startswith('/system/jobs') %} bg-slate-800 text-amber-300 border border-slate-700 {% else %} text-slate-200 hover:bg-slate-800/60 {% endif %}">
+            {{ t('nav.jobs') }}
+          </a>
 
           <a href="/system/tasks"
              class="block px-3 py-2 rounded-md mb-1 transition-colors

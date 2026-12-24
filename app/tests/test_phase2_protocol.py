@@ -107,6 +107,18 @@ try:
     worker = db.query(models.Worker).filter(models.Worker.id == reg["worker_id"]).first()
     check(worker is not None and reg["token"], "worker registered with token")
 
+    # --- 0) Heartbeat metrics are stored on the worker row ---
+    metrics_resp = main.worker_heartbeat(
+        payload={"status": "idle", "metrics": {"jobs_completed": 3, "jobs_failed": 1, "last_error": "sim"}},
+        db=db, worker=worker,
+    )
+    db.refresh(worker)
+    stored_metrics = json.loads(worker.metrics or "{}")
+    check(metrics_resp.get("ok") is True, "heartbeat returns ok")
+    check(stored_metrics.get("jobs_completed") == 3 and stored_metrics.get("jobs_failed") == 1,
+          "heartbeat stores worker metrics")
+    check(stored_metrics.get("last_error") == "sim", "heartbeat stores last_error metric")
+
     # --- 1) Pause/resume: while paused, claim returns 204 and leaves media queued ---
     settings.set_setting(db, "worker_paused", "1"); db.commit()
     media_pause.status = "queued"; db.commit()

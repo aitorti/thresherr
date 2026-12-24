@@ -638,6 +638,7 @@ def worker_register(
         token_hash=_hash_worker_token(token),
         version=str(data.get("version") or "")[:50] or None,
         capabilities=json.dumps(data.get("capabilities") or {}, ensure_ascii=False),
+        metrics=json.dumps(data.get("metrics") or {}, ensure_ascii=False) if data.get("metrics") is not None else None,
         status="idle",
         last_seen=datetime.now(timezone.utc).replace(tzinfo=None),
     )
@@ -668,6 +669,8 @@ def worker_heartbeat(
         worker.version = str(data.get("version"))[:50]
     if data.get("capabilities") is not None:
         worker.capabilities = json.dumps(data.get("capabilities") or {}, ensure_ascii=False)
+    if data.get("metrics") is not None:
+        worker.metrics = json.dumps(data.get("metrics") or {}, ensure_ascii=False)
     active_job_id = data.get("active_job_id")
     if active_job_id is not None:
         job = (
@@ -3659,6 +3662,12 @@ def system_workers(request: Request, db: Session = Depends(get_db)):
             except Exception:
                 caps = {}
         accel = caps.get("accel") if isinstance(caps, dict) else {}
+        metrics = {}
+        if w.metrics:
+            try:
+                metrics = json.loads(w.metrics) or {}
+            except Exception:
+                metrics = {}
         job = active_by_worker.get(w.id)
         media = None
         if job is not None:
@@ -3681,6 +3690,7 @@ def system_workers(request: Request, db: Session = Depends(get_db)):
             "age_seconds": int(age) if age is not None else None,
             "accel_requested": accel.get("requested") if isinstance(accel, dict) else None,
             "accel": accel.get("effective") if isinstance(accel, dict) else None,
+            "metrics": metrics if isinstance(metrics, dict) else {},
             "job_id": job.id if job else None,
             "job_status": job.status if job else None,
             "media_name": media.file_name if media else None,
@@ -3695,6 +3705,70 @@ def system_workers(request: Request, db: Session = Depends(get_db)):
         workers=rows,
         worker=health.worker_state(db),
         error=request.query_params.get("error"),
+    )
+
+
+@app.get("/system/jobs", response_class=HTMLResponse)
+def system_jobs(
+    request: Request,
+    status: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    stats = compute_global_stats(db)
+    fmt_dt = _make_fmt_dt(db)
+    valid = {"queued", "leased", "running", "completed", "failed", "expired", "cancelled"}
+    status_filter = (status or "").strip().lower() or None
+    if status_filter not in valid:
+        status_filter = None
+    counts_rows = (
+        db.query(models.Job.status, func.count(models.Job.id))
+        .group_by(models.Job.status)
+        .all()
+    )
+    counts = {str(k): int(v) for k, v in counts_rows}
+    q = db.query(models.Job).order_by(models.Job.id.desc())
+    if status_filter:
+        q = q.filter(models.Job.status == status_filter)
+    jobs = q.limit(300).all()
+    media_ids = {j.media_file_id for j in jobs}
+    worker_ids = {j.worker_id for j in jobs if j.worker_id is not None}
+    media_map = (
+        {m.id: m for m in db.query(models.MediaFile).filter(models.MediaFile.id.in_(media_ids)).all()}
+        if media_ids else {}
+    )
+    worker_map = (
+        {w.id: w for w in db.query(models.Worker).filter(models.Worker.id.in_(worker_ids)).all()}
+        if worker_ids else {}
+    )
+    rows = []
+    for j in jobs:
+        m = media_map.get(j.media_file_id)
+        w = worker_map.get(j.worker_id)
+        rows.append({
+            "id": j.id,
+            "media_id": j.media_file_id,
+            "media_name": m.file_name if m else None,
+            "media_status": m.status if m else None,
+            "progress_pct": m.progress_pct if m else None,
+            "worker_id": j.worker_id,
+            "worker_name": w.name if w else None,
+            "status": j.status,
+            "attempt": j.attempt,
+            "created_at": fmt_dt(j.created_at) if j.created_at else None,
+            "started_at": fmt_dt(j.started_at) if j.started_at else None,
+            "finished_at": fmt_dt(j.finished_at) if j.finished_at else None,
+            "lease_expires_at": fmt_dt(j.lease_expires_at) if j.lease_expires_at else None,
+            "error": j.error,
+        })
+    return render(
+        request=request,
+        name="system_jobs.html",
+        db=db,
+        **stats,
+        jobs=rows,
+        counts=counts,
+        status_filter=status_filter or "all",
+        total_jobs=sum(counts.values()),
     )
 
 

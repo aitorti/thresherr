@@ -294,6 +294,7 @@ class Worker(Base):
     token_hash = Column(String, unique=True, nullable=False, index=True)
     version = Column(String, nullable=True)
     capabilities = Column(Text, nullable=True)  # JSON
+    metrics = Column(Text, nullable=True)  # JSON: agent counters / last error
     status = Column(String, nullable=False, default="idle")
     last_seen = Column(DateTime, nullable=True)
     created_at = Column(DateTime, server_default=func.now())
