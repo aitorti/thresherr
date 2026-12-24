@@ -556,5 +556,6 @@
   "jobs.status.failed": "Failed",
   "jobs.status.expired": "Lease expired",
   "jobs.status.cancelled": "Cancelled",
-  "jobs.empty": "No jobs recorded"
+  "jobs.empty": "No jobs recorded",
+  "fileinfo.back": "Back"
 }
