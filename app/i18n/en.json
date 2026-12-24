@@ -484,5 +484,8 @@
   "fileinfo.subtitle_not_allowed_text": "File has disallowed types: {bad}.",
   "filter.spam": "Spam",
   "filter.spam_with": "With spam",
-  "filter.spam_without": "Without spam"
+  "filter.spam_without": "Without spam",
+  "settings.spam_cleanup": "Metadata cleanup (spam)",
+  "settings.auto_enqueue_spam": "Auto-queue spam-only dirty files",
+  "settings.auto_enqueue_spam_hint": "At the end of a scan, automatically queue files whose only problem is spam in their metadata (all other profile requirements are already met). They are only remuxed to clean metadata."
 }

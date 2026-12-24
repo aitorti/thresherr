@@ -66,7 +66,7 @@ def _has_metadata_spam(raw) -> bool:
     except Exception:
         return True
 
-def compliance_from_summary(media, profile) -> bool:
+def compliance_from_summary(media, profile, ignore_spam: bool = False) -> bool:
     """
     Cheap compliance check from the scan summary.
 
@@ -75,7 +75,7 @@ def compliance_from_summary(media, profile) -> bool:
     (they need a human decision anyway) — the individual enqueue does the
     exact check with a fresh probe.
     """
-    if _has_metadata_spam(getattr(media, "metadata_spam", None)):
+    if not ignore_spam and _has_metadata_spam(getattr(media, "metadata_spam", None)):
         return False
     if media.stream_overrides:
         return False

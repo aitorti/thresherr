@@ -37,6 +37,40 @@ ALL_TASKS = (TASK_SCAN, TASK_RECYCLE, TASK_BACKUP)
 def _utcnow_naive() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
+def auto_enqueue_spam_only(db) -> int:
+    """Queue pending files whose ONLY problem is spam in their metadata.
+
+    Controlled by the 'auto_enqueue_spam' setting (default off). A file is
+    eligible only when it has metadata_spam AND would be profile-compliant if
+    the spam were ignored: the worker then only remuxes to clean metadata.
+    """
+    if (settings.get_setting(db, "auto_enqueue_spam", "0") or "0") != "1":
+        return 0
+    from sqlalchemy.orm import joinedload
+    from compliance import compliance_from_summary
+    rows = (
+        db.query(models.MediaFile)
+        .options(joinedload(models.MediaFile.library).joinedload(models.Library.profile))
+        .filter(models.MediaFile.status == "pending")
+        .filter(models.MediaFile.metadata_spam.isnot(None))
+        .filter(models.MediaFile.metadata_spam != "")
+        .filter(models.MediaFile.metadata_spam != "[]")
+        .all()
+    )
+    queued = 0
+    for media in rows:
+        profile = media.library.profile if media.library else None
+        if profile is None:
+            continue
+        if compliance_from_summary(media, profile, ignore_spam=True):
+            media.status = "queued"
+            queued += 1
+    if queued:
+        db.commit()
+        logger.info("Auto-enqueued %s spam-only file(s)", queued)
+    return queued
+
+
 
 # Settings helpers come from the shared settings module
 _get_setting = settings.get_setting
@@ -201,6 +235,7 @@ def run_scan(db, progress=None) -> dict:
         counters = scan_libraries(db, progress=progress)
         new_count = counters["new"]
         cascade = run_language_cascade(db)
+        auto_queued = auto_enqueue_spam_only(db)
         duration = round(time.monotonic() - start, 1)
         resolved = cascade["mkvinfo"] + cascade["mediainfo"]
         result = f"{new_count} new file(s)"
@@ -224,6 +259,8 @@ def run_scan(db, progress=None) -> dict:
             result += f" | {resolved} language(s) resolved"
         if cascade["und_remaining"]:
             result += f" | {cascade['und_remaining']} und left"
+        if auto_queued:
+            result += f" | {auto_queued} spam-only auto-queued"
         _set_setting(db, "scan_last_run", _utcnow_naive().isoformat())
         _set_setting(db, "scan_last_duration", str(duration))
         _set_setting(db, "scan_last_result", result)

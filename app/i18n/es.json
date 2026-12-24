@@ -484,5 +484,8 @@
   "fileinfo.subtitle_not_allowed_text": "El fichero tiene tipos no permitidos: {bad}.",
   "filter.spam": "Spam",
   "filter.spam_with": "Con spam",
-  "filter.spam_without": "Sin spam"
+  "filter.spam_without": "Sin spam",
+  "settings.spam_cleanup": "Limpieza de metadatos (spam)",
+  "settings.auto_enqueue_spam": "Auto-encolar ficheros solo-sucios (spam)",
+  "settings.auto_enqueue_spam_hint": "Al terminar un escaneo, encola automáticamente los ficheros que solo incumplen por tener spam en los metadatos (el resto de requisitos del perfil ya los cumplen). Solo se remuxean para limpiar metadatos."
 }

@@ -116,6 +116,21 @@
       </div>
     </div>
 
+    <div class="border-t border-slate-800 pt-5">
+      {# ------------------------------------------------------------ #}
+      {# Metadata spam cleanup                                        #}
+      {# ------------------------------------------------------------ #}
+      <h2 class="text-sm font-bold text-slate-200 mb-1">{{ t('settings.spam_cleanup') }}</h2>
+
+      <label class="flex items-center gap-2 cursor-pointer mt-3">
+        <input type="checkbox" name="auto_enqueue_spam" value="1"
+               {% if auto_enqueue_spam == '1' %}checked{% endif %}
+               class="w-4 h-4 accent-amber-500">
+        <span class="text-sm font-semibold text-slate-200">{{ t('settings.auto_enqueue_spam') }}</span>
+      </label>
+      <p class="text-xs text-slate-500 mb-3 ml-6">{{ t('settings.auto_enqueue_spam_hint') }}</p>
+    </div>
+
     <button type="submit"
             class="px-4 py-2 rounded-md bg-amber-600 text-sm text-slate-950 font-bold hover:bg-amber-500 transition-colors">
       {{ t('settings.save') }}
