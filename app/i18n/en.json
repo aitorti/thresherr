@@ -506,5 +506,11 @@
   "status.worker.paused": "Paused",
   "status.worker.pause": "Pause worker",
   "status.worker.resume": "Resume worker",
-  "status.worker.control": "Control"
+  "status.worker.control": "Control",
+  "fileinfo.history": "History",
+  "fileinfo.history_title": "Processing history",
+  "fileinfo.history_empty": "No processing history",
+  "fileinfo.history_loading": "Loading history…",
+  "fileinfo.history_error": "Could not load history",
+  "fileinfo.history_verification": "Verification"
 }

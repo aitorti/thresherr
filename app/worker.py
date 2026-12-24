@@ -217,6 +217,26 @@ def _normalize_subtitle_codec(codec_name: str | None) -> str | None:
 # Job claiming
 # -------------------------------------------------
 
+def _record_job_history(db: Session, job: models.MediaFile) -> None:
+    """Append one row to the per-file processing history."""
+    try:
+        db.add(models.JobHistory(
+            media_file_id=job.id,
+            file_name=job.file_name,
+            status=job.status,
+            started_at=job.started_at,
+            finished_at=job.finished_at,
+            verification_result=job.verification_result,
+            last_error=job.last_error,
+            job_plan=job.job_plan,
+            size_original=job.size_original,
+            size_final=job.size_final,
+            output_path=job.full_path,
+        ))
+    except Exception:
+        logger.exception("Could not record job history for media_file id=%s", job.id)
+
+
 def _schedule_retry(job: models.MediaFile) -> None:
     """Schedule another automatic attempt if retries remain."""
     try:
@@ -2129,6 +2149,7 @@ def process_job(db: Session, job: models.MediaFile) -> None:
         _clear_job_progress(job)
 
         job.finished_at = _utcnow()
+        _record_job_history(db, job)
         db.commit()
 
         logger.info("Finished media_file id=%s status=%s", job.id, job.status)
@@ -2142,6 +2163,7 @@ def process_job(db: Session, job: models.MediaFile) -> None:
             job.finished_at = _utcnow()
             _clear_job_progress(job)
             _schedule_retry(job)
+            _record_job_history(db, job)
             db.commit()
             remove_temp_output(job)
             logger.error("Marked job id=%s as failed: %s", job.id, exc)

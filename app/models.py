@@ -260,3 +260,23 @@ class UserSession(Base):
     token = Column(String, unique=True, nullable=False, index=True)
     created_at = Column(DateTime, nullable=False)
     expires_at = Column(DateTime, nullable=False)
+
+
+# --------------------
+# Processing history (one row per worker attempt, per media file)
+# --------------------
+class JobHistory(Base):
+    __tablename__ = "job_history"
+
+    id = Column(Integer, primary_key=True, index=True)
+    media_file_id = Column(Integer, ForeignKey("media_files.id"), nullable=False, index=True)
+    file_name = Column(String, nullable=True)
+    status = Column(String, nullable=False)
+    started_at = Column(DateTime, nullable=True)
+    finished_at = Column(DateTime, nullable=True)
+    verification_result = Column(Text, nullable=True)
+    last_error = Column(Text, nullable=True)
+    job_plan = Column(Text, nullable=True)
+    size_original = Column(BigInteger, nullable=True)
+    size_final = Column(BigInteger, nullable=True)
+    output_path = Column(Text, nullable=True)

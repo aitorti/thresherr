@@ -387,6 +387,11 @@
       </div>
     </div>
 
+    <div id="file-info-history-panel" class="hidden mx-6 mb-4 rounded-lg border border-slate-700 bg-slate-950/50 p-4">
+      <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-2">{{ t('fileinfo.history_title') }}</div>
+      <div id="file-info-history-list" class="space-y-3"></div>
+    </div>
+
     <div id="file-info-simulate-panel" class="hidden mx-6 mb-4 rounded-lg border border-slate-700 bg-slate-950/50 p-4">
       <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
         <div>
@@ -403,6 +408,7 @@
     <div class="px-6 py-4 border-t border-slate-800 flex flex-wrap items-center justify-end gap-2">
       <button type="button" id="file-info-streams" class="px-3 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 hover:bg-slate-700">{{ t('fileinfo.view_streams') }}</button>
       <button type="button" id="file-info-simulate" class="px-3 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 hover:bg-slate-700">{{ t('fileinfo.simulate') }}</button>
+      <button type="button" id="file-info-history" class="px-3 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 hover:bg-slate-700">{{ t('fileinfo.history') }}</button>
       <button type="button" id="file-info-close-2" class="px-3 py-1.5 rounded-md bg-amber-600 text-xs font-bold text-slate-950 hover:bg-amber-500">{{ t('fileinfo.close') }}</button>
     </div>
   </div>
@@ -1308,6 +1314,7 @@
     const closeBtn2 = document.getElementById("file-info-close-2");
     const streamsBtn = document.getElementById("file-info-streams");
     const simulateBtn = document.getElementById("file-info-simulate");
+    const historyBtn = document.getElementById("file-info-history");
     let currentInfo = null;
 
     const STATUS_STYLES = {
@@ -1349,6 +1356,12 @@
       simRemoved: {{ t('fileinfo.sim_removed')|tojson }},
       simCleanup: {{ t('fileinfo.sim_cleanup')|tojson }},
       simNone: {{ t('fileinfo.sim_none')|tojson }},
+      history: {{ t('fileinfo.history')|tojson }},
+      historyTitle: {{ t('fileinfo.history_title')|tojson }},
+      historyEmpty: {{ t('fileinfo.history_empty')|tojson }},
+      historyLoading: {{ t('fileinfo.history_loading')|tojson }},
+      historyError: {{ t('fileinfo.history_error')|tojson }},
+      historyVerification: {{ t('fileinfo.history_verification')|tojson }},
     };
 
     function open() {
@@ -1547,6 +1560,8 @@
       if (_subtypeRow) _subtypeRow.classList.add("hidden");
       const _simPanel = document.getElementById("file-info-simulate-panel");
       if (_simPanel) _simPanel.classList.add("hidden");
+      const _histPanel = document.getElementById("file-info-history-panel");
+      if (_histPanel) _histPanel.classList.add("hidden");
       try {
         const res = await fetch(`/api/media/${id}/info`);
         if (!res.ok) throw new Error("HTTP " + res.status);
@@ -1569,6 +1584,87 @@
     modal.addEventListener("click", (e) => { if (e.target === modal) close(); });
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && !modal.classList.contains("hidden")) close();
+    });
+    function renderHistory(entries) {
+      const list = document.getElementById("file-info-history-list");
+      list.innerHTML = "";
+      if (!entries || !entries.length) {
+        const d = document.createElement("div");
+        d.className = "text-xs text-slate-500";
+        d.textContent = I18N.historyEmpty;
+        list.appendChild(d);
+        return;
+      }
+      entries.forEach((h) => {
+        const card = document.createElement("div");
+        card.className = "rounded-md border border-slate-800 bg-slate-900/60 p-3 text-xs text-slate-300 space-y-1";
+        const head = document.createElement("div");
+        head.className = "flex flex-wrap items-center gap-2";
+        const hid = document.createElement("span");
+        hid.className = "font-mono text-slate-500";
+        hid.textContent = `#${h.id}`;
+        const status = document.createElement("span");
+        const ok = h.status === "completed";
+        status.className = "px-1.5 py-0.5 rounded text-[10px] font-bold uppercase border " +
+          (ok ? "bg-green-900/40 text-green-300 border-green-800/50"
+              : "bg-red-900/40 text-red-300 border-red-800/50");
+        status.textContent = I18N.status[h.status] || h.status;
+        const time = document.createElement("span");
+        time.className = "text-slate-500 font-mono";
+        time.textContent = [h.started_at, h.finished_at].filter(Boolean).join(" → ");
+        head.append(hid, status, time);
+        card.appendChild(head);
+        if (h.file_name) {
+          const fn = document.createElement("div");
+          fn.className = "font-mono text-slate-400 break-all";
+          fn.textContent = h.file_name;
+          card.appendChild(fn);
+        }
+        if (h.verification) {
+          const v = document.createElement("div");
+          v.className = "font-mono text-slate-400";
+          v.textContent = `${I18N.historyVerification}: ${h.verification}`;
+          card.appendChild(v);
+        }
+        if (h.error) {
+          const er = document.createElement("div");
+          er.className = "font-mono text-red-300 break-words";
+          er.textContent = h.error;
+          card.appendChild(er);
+        }
+        if (h.size_original != null || h.size_final != null) {
+          const sz = document.createElement("div");
+          sz.className = "font-mono text-slate-400";
+          sz.textContent = `${fmtSize(h.size_original)} → ${fmtSize(h.size_final)}`;
+          card.appendChild(sz);
+        }
+        if (h.summary) {
+          const s = h.summary;
+          const line = document.createElement("div");
+          line.className = "font-mono text-slate-400";
+          line.textContent = `${I18N.simVideo}: ${s.video_action || "—"} · ${I18N.simAudio}: ${s.audio_kept} ✓` +
+            (s.audio_removed ? ` ${s.audio_removed} ✕` : "") +
+            ` · ${I18N.simSubs}: ${s.subtitles_kept} ✓` +
+            (s.subtitles_removed ? ` ${s.subtitles_removed} ✕` : "");
+          card.appendChild(line);
+        }
+        list.appendChild(card);
+      });
+    }
+    if (historyBtn) historyBtn.addEventListener("click", async () => {
+      if (!currentInfo) return;
+      const panel = document.getElementById("file-info-history-panel");
+      const list = document.getElementById("file-info-history-list");
+      panel.classList.remove("hidden");
+      list.textContent = I18N.historyLoading;
+      try {
+        const res = await fetch(`/api/media/${currentInfo.id}/history`);
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        renderHistory(await res.json());
+      } catch (err) {
+        list.textContent = I18N.historyError;
+        console.error(err);
+      }
     });
     if (simulateBtn) simulateBtn.addEventListener("click", async () => {
       if (!currentInfo) return;

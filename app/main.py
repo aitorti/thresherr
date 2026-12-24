@@ -2103,6 +2103,88 @@ def simulate_media(media_id: int, db: Session = Depends(get_db)):
     }
 
 
+def _history_plan_summary(raw):
+    if not raw:
+        return None
+    try:
+        plan = json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(plan, dict):
+        return None
+
+    def _counts(streams):
+        keep = 0
+        remove = 0
+        for st in (streams or []):
+            if st.get("action") in ("copy", "transcode"):
+                keep += 1
+            elif st.get("action") == "remove":
+                remove += 1
+        return keep, remove
+
+    audio_keep, audio_remove = _counts((plan.get("audio") or {}).get("streams"))
+    subs_keep, subs_remove = _counts((plan.get("subtitles") or {}).get("streams"))
+    return {
+        "container": plan.get("container"),
+        "video_action": (plan.get("video") or {}).get("action"),
+        "audio_kept": audio_keep,
+        "audio_removed": audio_remove,
+        "subtitles_kept": subs_keep,
+        "subtitles_removed": subs_remove,
+    }
+
+
+def _history_entry(hid, file_name, status, started_at, finished_at,
+                   verification, last_error, job_plan, size_original,
+                   size_final, output_path, fmt_dt) -> dict:
+    return {
+        "id": hid,
+        "file_name": file_name,
+        "status": status,
+        "started_at": fmt_dt(started_at) if started_at else None,
+        "finished_at": fmt_dt(finished_at) if finished_at else None,
+        "verification": verification,
+        "error": last_error,
+        "size_original": size_original,
+        "size_final": size_final,
+        "output_path": output_path,
+        "summary": _history_plan_summary(job_plan),
+    }
+
+
+@app.get("/api/media/{media_id}/history")
+def get_media_history(media_id: int, db: Session = Depends(get_db)):
+    media = db.query(models.MediaFile).filter(models.MediaFile.id == media_id).first()
+    if not media:
+        raise HTTPException(status_code=404, detail="Media file not found")
+    fmt_dt = _make_fmt_dt(db)
+    rows = (
+        db.query(models.JobHistory)
+        .filter(models.JobHistory.media_file_id == media_id)
+        .order_by(models.JobHistory.id.desc())
+        .all()
+    )
+    entries = [
+        _history_entry(
+            h.id, h.file_name, h.status, h.started_at, h.finished_at,
+            h.verification_result, h.last_error, h.job_plan,
+            h.size_original, h.size_final, h.output_path, fmt_dt,
+        )
+        for h in rows
+    ]
+    if not entries and (media.job_plan or media.status in ("completed", "failed")):
+        # Files processed before the history table existed: one synthetic entry
+        # built from the current row so the modal is never empty for them.
+        entries.append(_history_entry(
+            media.id, media.file_name, media.status, media.started_at,
+            media.finished_at, media.verification_result, media.last_error,
+            media.job_plan, media.size_original, media.size_final,
+            media.full_path, fmt_dt,
+        ))
+    return entries
+
+
 @app.get("/api/media/{media_id}/row")
 def get_media_row(media_id: int, db: Session = Depends(get_db)):
     """
