@@ -2723,6 +2723,15 @@ def get_media_row(media_id: int, db: Session = Depends(get_db)):
         and compliance.compliance_from_summary(media, media.library.profile)
     )
 
+    spam_list = []
+    if media.metadata_spam:
+        try:
+            parsed_spam = json.loads(media.metadata_spam)
+            if isinstance(parsed_spam, list):
+                spam_list = parsed_spam
+        except Exception:
+            spam_list = []
+
     return {
         "id": media.id,
         "status": media.status,
@@ -2759,6 +2768,10 @@ def get_media_row(media_id: int, db: Session = Depends(get_db)):
             if media.source_changed_at is not None
             else None
         ),
+
+        # Metadata spam marker: update the ⚠ spam badge in every view.
+        "has_spam": bool(spam_list),
+        "metadata_spam": spam_list,
 
         # Unreadable marker: the file could not be read at all.
         "unreadable": media.unreadable_at is not None,

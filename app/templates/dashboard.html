@@ -183,7 +183,7 @@
             data-und-blocked="{% if (file.audio_languages and "und" in file.audio_languages) or (file.subtitle_languages and "und" in file.subtitle_languages) %}{% if not file.stream_overrides %}true{% else %}false{% endif %}{% else %}false{% endif %}"
        data-profile-compliant="{{ 'true' if file.profile_compliant else 'false' }}"
        data-source-changed="{{ 'true' if file.source_changed_at else 'false' }}" data-unreadable="{{ 'true' if file.unreadable_at else 'false' }}">
-          <td class="px-4 py-3 font-semibold text-slate-100 truncate max-w-[280px]" data-field="file_name" title="{{ file.file_name }}">{{ file.file_name }}{% if file.metadata_spam %} <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-900/40 text-amber-300 border border-amber-700/60 text-[9px] font-bold uppercase align-middle" title="{{ t('filter.spam') }}">⚠ spam</span>{% endif %}</td>
+          <td class="px-4 py-3 font-semibold text-slate-100 truncate max-w-[280px]" data-field="file_name" title="{{ file.file_name }}">{{ file.file_name }} <span class="spam-badge {% if not file.metadata_spam %}hidden{% endif %} ml-1 px-1.5 py-0.5 rounded bg-amber-900/40 text-amber-300 border border-amber-700/60 text-[9px] font-bold uppercase align-middle" title="{{ t('filter.spam') }}">⚠ spam</span></td>
           <td class="px-4 py-3 text-slate-400 font-mono whitespace-nowrap">{{ file.year or '—' }}</td>
           <td class="px-4 py-3 text-slate-500 font-mono italic whitespace-nowrap">{{ file.library.name if file.library else '—' }}</td>
           <td class="px-4 py-3 text-slate-400 font-mono whitespace-nowrap" data-field="resolution">{{ file.resolution or '—' }}</td>
@@ -245,7 +245,10 @@
        data-source-changed="{{ 'true' if file.source_changed_at else 'false' }}" data-unreadable="{{ 'true' if file.unreadable_at else 'false' }}">
     {{ poster_placeholder(file, '') }}
     <div class="p-2.5 flex-1 flex flex-col gap-1.5">
-      <div class="text-xs font-semibold text-slate-100 truncate" data-field="file_name" title="{{ file.file_name }}">{{ file.file_name }}</div>
+      <div class="flex items-center gap-1.5 min-w-0">
+        <div class="text-xs font-semibold text-slate-100 truncate" data-field="file_name" title="{{ file.file_name }}">{{ file.file_name }}</div>
+        <span class="spam-badge {% if not file.metadata_spam %}hidden{% endif %} shrink-0 px-1.5 py-0.5 rounded bg-amber-900/40 text-amber-300 border border-amber-700/60 text-[9px] font-bold uppercase" title="{{ t('filter.spam') }}">⚠ spam</span>
+      </div>
       <div class="text-[10px] text-slate-500 font-mono" data-field="poster_meta">
         {{ file.year or '—' }} · {{ file.resolution or '—' }} · {{ (file.size_original / 1048576)|round(0)|int if file.size_original is not none else '—' }} MB
       </div>
@@ -289,7 +292,10 @@
        data-source-changed="{{ 'true' if file.source_changed_at else 'false' }}" data-unreadable="{{ 'true' if file.unreadable_at else 'false' }}">
     <div class="w-16 shrink-0">{{ poster_placeholder(file, 'rounded-lg overflow-hidden text-2xl') }}</div>
     <div class="flex-1 min-w-0">
-      <div class="font-semibold text-slate-100 truncate" data-field="file_name" title="{{ file.file_name }}">{{ file.file_name }}</div>
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="font-semibold text-slate-100 truncate" data-field="file_name" title="{{ file.file_name }}">{{ file.file_name }}</div>
+        <span class="spam-badge {% if not file.metadata_spam %}hidden{% endif %} shrink-0 px-1.5 py-0.5 rounded bg-amber-900/40 text-amber-300 border border-amber-700/60 text-[9px] font-bold uppercase" title="{{ t('filter.spam') }}">⚠ spam</span>
+      </div>
       <div class="text-xs text-slate-400 mt-0.5" data-field="overview_meta">
         {{ file.year or '—' }} · {{ file.resolution or '—' }} · {{ video_codec_label(file.video_codec) or '—' }} ·
         {{ audio_codec_label(file.audio_codec) or '—' }} ({% for lang in file.audio_languages_list %}{{ lang }}{% if not loop.last %}, {% endif %}{% endfor %}) ·
@@ -741,6 +747,12 @@
           const value = fn(data);
           el.textContent = value;
           if (field === "file_name") el.title = value;
+        }
+
+        // ⚠ spam badge (table / posters / overview)
+        const spamBadge = card.querySelector(".spam-badge");
+        if (spamBadge && typeof data.has_spam === "boolean") {
+          spamBadge.classList.toggle("hidden", !data.has_spam);
         }
 
         // Composite lines (posters / overview)
