@@ -487,5 +487,19 @@
   "filter.spam_without": "Sin spam",
   "settings.spam_cleanup": "Limpieza de metadatos (spam)",
   "settings.auto_enqueue_spam": "Auto-encolar ficheros solo-sucios (spam)",
-  "settings.auto_enqueue_spam_hint": "Al terminar un escaneo, encola automáticamente los ficheros que solo incumplen por tener spam en los metadatos (el resto de requisitos del perfil ya los cumplen). Solo se remuxean para limpiar metadatos."
+  "settings.auto_enqueue_spam_hint": "Al terminar un escaneo, encola automáticamente los ficheros que solo incumplen por tener spam en los metadatos (el resto de requisitos del perfil ya los cumplen). Solo se remuxean para limpiar metadatos.",
+  "fileinfo.simulate": "Simular procesado",
+  "fileinfo.sim_now": "Ahora",
+  "fileinfo.sim_after": "Después",
+  "fileinfo.sim_loading": "Calculando…",
+  "fileinfo.sim_error": "No se pudo calcular la simulación",
+  "fileinfo.sim_container": "Contenedor",
+  "fileinfo.sim_video": "Vídeo",
+  "fileinfo.sim_audio": "Audio",
+  "fileinfo.sim_subs": "Subtítulos",
+  "fileinfo.sim_copy": "copiar",
+  "fileinfo.sim_transcode": "transcodificar",
+  "fileinfo.sim_removed": "Se eliminan",
+  "fileinfo.sim_cleanup": "Limpieza de metadatos",
+  "fileinfo.sim_none": "—"
 }

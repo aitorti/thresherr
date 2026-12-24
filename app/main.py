@@ -21,6 +21,7 @@ import i18n
 import arr_sync
 import arr_webhook
 import naming
+import metadata_cleanup
 import backups
 import health
 import tasks
@@ -1971,6 +1972,125 @@ def get_media_info(media_id: int, db: Session = Depends(get_db)):
         "metadata_spam": metadata_spam,
         "progress_pct": media.progress_pct if media.status == "processing" else None,
         "has_overrides": bool(media.stream_overrides),
+    }
+
+
+@app.get("/api/media/{media_id}/simulate")
+def simulate_media(media_id: int, db: Session = Depends(get_db)):
+    """Preview what the worker would do with this file (read-only: runs ffprobe
+    and the plan builder, but never writes or processes anything)."""
+    media = (
+        db.query(models.MediaFile)
+        .options(joinedload(models.MediaFile.library).joinedload(models.Library.profile))
+        .filter(models.MediaFile.id == media_id)
+        .first()
+    )
+    if not media:
+        raise HTTPException(status_code=404, detail="Media file not found")
+    if media.library is None or media.library.profile is None:
+        raise HTTPException(status_code=400, detail="No library profile")
+    try:
+        inspection = worker.inspect_file(media)
+        plan = worker.build_job_plan(media, media.library.profile, inspection)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"simulation failed: {exc}")
+
+    cur_v = inspection.get("video") or {}
+    cur_video = {
+        "codec": cur_v.get("codec"),
+        "codec_label": metadata_cleanup.video_codec_label(cur_v.get("codec")),
+        "resolution": naming.quality_from_dimensions(cur_v.get("width"), cur_v.get("height")),
+        "width": cur_v.get("width"),
+        "height": cur_v.get("height"),
+        "bitrate": cur_v.get("bitrate"),
+    }
+    cur_audio = [
+        {"index": s.get("index"), "language": s.get("language"), "codec": s.get("codec"),
+         "channels": s.get("channels"), "title": s.get("title")}
+        for s in (inspection.get("audio_streams") or [])
+    ]
+    cur_subs = [
+        {"index": s.get("index"), "language": s.get("language"), "codec": s.get("codec"),
+         "sub_type": s.get("sub_type"), "title": s.get("title")}
+        for s in (inspection.get("subtitle_streams") or [])
+    ]
+
+    plan_audio, removed_audio = [], []
+    for s in plan.get("audio", {}).get("streams", []):
+        action = s.get("action")
+        if action == "remove":
+            removed_audio.append({"index": s.get("index"), "language": s.get("language"),
+                                  "codec": s.get("codec")})
+            continue
+        out_codec = s.get("target_codec") if action == "transcode" else s.get("codec")
+        plan_audio.append({
+            "index": s.get("index"), "language": s.get("language"), "action": action,
+            "codec": out_codec, "channels": s.get("channels"),
+            "set_default": bool(s.get("set_default")),
+            "out_title": metadata_cleanup.audio_title(
+                s.get("language"), out_codec, s.get("channels"), s.get("title")
+            ),
+        })
+
+    plan_subs, removed_subs = [], []
+    for s in plan.get("subtitles", {}).get("streams", []):
+        action = s.get("action")
+        if action == "remove":
+            removed_subs.append({"index": s.get("index"), "language": s.get("language"),
+                                 "codec": s.get("codec"), "sub_type": s.get("sub_type")})
+            continue
+        out_codec = s.get("mux_codec") or (
+            s.get("target_codec") if action == "transcode" else s.get("codec")
+        )
+        plan_subs.append({
+            "index": s.get("index"), "language": s.get("language"), "action": action,
+            "codec": out_codec, "sub_type": s.get("sub_type"),
+            "out_title": metadata_cleanup.subtitle_title(
+                s.get("language"), bool(s.get("forced")), s.get("title"),
+                bool(s.get("hearing_impaired")),
+            ),
+        })
+
+    vplan = plan.get("video", {}) or {}
+    vaction = vplan.get("action")
+    vout_codec = vplan.get("target_codec_name") if vaction == "transcode" else vplan.get("codec")
+    if vaction == "transcode" and vplan.get("scale_height"):
+        vout_res = f"{vplan.get('scale_height')}p"
+    else:
+        vout_res = cur_video.get("resolution")
+
+    spam_count = 0
+    if media.metadata_spam:
+        try:
+            parsed_spam = json.loads(media.metadata_spam)
+            if isinstance(parsed_spam, list):
+                spam_count = len(parsed_spam)
+        except (TypeError, ValueError):
+            pass
+
+    return {
+        "profile": media.library.profile.name,
+        "spam_count": spam_count,
+        "current": {
+            "container": inspection.get("container"),
+            "video": cur_video,
+            "audio": cur_audio,
+            "subtitles": cur_subs,
+        },
+        "planned": {
+            "container": plan.get("container"),
+            "video": {
+                "action": vaction,
+                "codec": vout_codec,
+                "codec_label": metadata_cleanup.video_codec_label(vout_codec),
+                "resolution": vout_res,
+            },
+            "audio": plan_audio,
+            "subtitles": plan_subs,
+            "removed_audio": removed_audio,
+            "removed_subtitles": removed_subs,
+            "metadata_cleanup": True,
+        },
     }
 
 

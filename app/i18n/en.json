@@ -487,5 +487,19 @@
   "filter.spam_without": "Without spam",
   "settings.spam_cleanup": "Metadata cleanup (spam)",
   "settings.auto_enqueue_spam": "Auto-queue spam-only dirty files",
-  "settings.auto_enqueue_spam_hint": "At the end of a scan, automatically queue files whose only problem is spam in their metadata (all other profile requirements are already met). They are only remuxed to clean metadata."
+  "settings.auto_enqueue_spam_hint": "At the end of a scan, automatically queue files whose only problem is spam in their metadata (all other profile requirements are already met). They are only remuxed to clean metadata.",
+  "fileinfo.simulate": "Simulate processing",
+  "fileinfo.sim_now": "Now",
+  "fileinfo.sim_after": "After processing",
+  "fileinfo.sim_loading": "Calculating…",
+  "fileinfo.sim_error": "Could not build the simulation",
+  "fileinfo.sim_container": "Container",
+  "fileinfo.sim_video": "Video",
+  "fileinfo.sim_audio": "Audio",
+  "fileinfo.sim_subs": "Subtitles",
+  "fileinfo.sim_copy": "copy",
+  "fileinfo.sim_transcode": "transcode",
+  "fileinfo.sim_removed": "Removed",
+  "fileinfo.sim_cleanup": "Metadata cleanup",
+  "fileinfo.sim_none": "—"
 }

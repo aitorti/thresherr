@@ -387,8 +387,22 @@
       </div>
     </div>
 
+    <div id="file-info-simulate-panel" class="hidden mx-6 mb-4 rounded-lg border border-slate-700 bg-slate-950/50 p-4">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div>
+          <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-2">{{ t('fileinfo.sim_now') }}</div>
+          <div id="sim-current" class="space-y-1"></div>
+        </div>
+        <div class="md:border-l md:border-slate-800 md:pl-5">
+          <div class="text-[10px] font-bold uppercase tracking-widest text-emerald-400 mb-2">{{ t('fileinfo.sim_after') }}</div>
+          <div id="sim-result" class="space-y-1"></div>
+        </div>
+      </div>
+    </div>
+
     <div class="px-6 py-4 border-t border-slate-800 flex flex-wrap items-center justify-end gap-2">
       <button type="button" id="file-info-streams" class="px-3 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 hover:bg-slate-700">{{ t('fileinfo.view_streams') }}</button>
+      <button type="button" id="file-info-simulate" class="px-3 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 hover:bg-slate-700">{{ t('fileinfo.simulate') }}</button>
       <button type="button" id="file-info-close-2" class="px-3 py-1.5 rounded-md bg-amber-600 text-xs font-bold text-slate-950 hover:bg-amber-500">{{ t('fileinfo.close') }}</button>
     </div>
   </div>
@@ -1293,6 +1307,7 @@
     const closeBtn = document.getElementById("file-info-close");
     const closeBtn2 = document.getElementById("file-info-close-2");
     const streamsBtn = document.getElementById("file-info-streams");
+    const simulateBtn = document.getElementById("file-info-simulate");
     let currentInfo = null;
 
     const STATUS_STYLES = {
@@ -1319,6 +1334,20 @@
       yes: {{ t('fileinfo.yes')|tojson }},
       no: {{ t('fileinfo.no')|tojson }},
       subtitleNotAllowed: {{ t('fileinfo.subtitle_not_allowed_text')|tojson }},
+      simulate: {{ t('fileinfo.simulate')|tojson }},
+      simNow: {{ t('fileinfo.sim_now')|tojson }},
+      simAfter: {{ t('fileinfo.sim_after')|tojson }},
+      simLoading: {{ t('fileinfo.sim_loading')|tojson }},
+      simError: {{ t('fileinfo.sim_error')|tojson }},
+      simContainer: {{ t('fileinfo.sim_container')|tojson }},
+      simVideo: {{ t('fileinfo.sim_video')|tojson }},
+      simAudio: {{ t('fileinfo.sim_audio')|tojson }},
+      simSubs: {{ t('fileinfo.sim_subs')|tojson }},
+      simCopy: {{ t('fileinfo.sim_copy')|tojson }},
+      simTranscode: {{ t('fileinfo.sim_transcode')|tojson }},
+      simRemoved: {{ t('fileinfo.sim_removed')|tojson }},
+      simCleanup: {{ t('fileinfo.sim_cleanup')|tojson }},
+      simNone: {{ t('fileinfo.sim_none')|tojson }},
     };
 
     function open() {
@@ -1344,6 +1373,61 @@
       el.className = "px-2 py-0.5 rounded text-[10px] font-bold uppercase border " +
         (STATUS_STYLES[status] || STATUS_STYLES.pending);
       el.textContent = I18N.status[status] || status || "—";
+    }
+    function addSimBlock(container, title, lines) {
+      const h = document.createElement("div");
+      h.className = "text-[10px] font-bold uppercase tracking-widest text-slate-500 mt-3 mb-1";
+      h.textContent = title;
+      container.appendChild(h);
+      const arr = (lines && lines.length) ? lines : [I18N.simNone];
+      arr.forEach((line) => {
+        const d = document.createElement("div");
+        d.className = "font-mono text-xs text-slate-300 break-words";
+        d.textContent = line;
+        container.appendChild(d);
+      });
+    }
+    function trackSimLine(t, planned) {
+      const parts = [`#${t.index}`, t.language || "und", t.codec || ""];
+      if (t.channels) parts.push(`${t.channels}ch`);
+      if (t.sub_type) parts.push(t.sub_type);
+      let line = parts.filter(Boolean).join(" · ");
+      if (planned) {
+        if (t.out_title) line += ` → ${t.out_title}`;
+        if (t.action) line += ` [${t.action === "transcode" ? I18N.simTranscode : I18N.simCopy}]`;
+      } else if (t.title) {
+        line += ` · "${t.title}"`;
+      }
+      return line;
+    }
+    function renderSimulation(data) {
+      const curEl = document.getElementById("sim-current");
+      const planEl = document.getElementById("sim-result");
+      curEl.innerHTML = "";
+      planEl.innerHTML = "";
+      const cur = data.current || {};
+      const plan = data.planned || {};
+      addSimBlock(curEl, I18N.simContainer, [cur.container]);
+      const cv = cur.video || {};
+      addSimBlock(curEl, I18N.simVideo, [
+        [cv.codec_label || cv.codec, cv.resolution,
+         cv.bitrate ? Math.round(cv.bitrate / 1000) + " kbps" : null].filter(Boolean).join(" · ")
+      ]);
+      addSimBlock(curEl, I18N.simAudio, (cur.audio || []).map((t) => trackSimLine(t, false)));
+      addSimBlock(curEl, I18N.simSubs, (cur.subtitles || []).map((t) => trackSimLine(t, false)));
+      addSimBlock(planEl, I18N.simContainer, [plan.container]);
+      const pv = plan.video || {};
+      addSimBlock(planEl, I18N.simVideo, [
+        [pv.action === "transcode" ? I18N.simTranscode : I18N.simCopy,
+         pv.codec_label || pv.codec, pv.resolution].filter(Boolean).join(" · ")
+      ]);
+      addSimBlock(planEl, I18N.simAudio, (plan.audio || []).map((t) => trackSimLine(t, true)));
+      addSimBlock(planEl, I18N.simSubs, (plan.subtitles || []).map((t) => trackSimLine(t, true)));
+      const removed = [];
+      (plan.removed_audio || []).forEach((t) => removed.push(`#${t.index} ${t.language || "und"} ${t.codec || ""}`.trim()));
+      (plan.removed_subtitles || []).forEach((t) => removed.push(`#${t.index} ${t.language || "und"} ${t.codec || ""}`.trim()));
+      if (removed.length) addSimBlock(planEl, I18N.simRemoved, removed);
+      addSimBlock(planEl, I18N.simCleanup, [I18N.yes + (data.spam_count ? ` (${data.spam_count})` : "")]);
     }
     function showInfo(data) {
       currentInfo = data;
@@ -1445,6 +1529,8 @@
       if (_spamRow) _spamRow.classList.add("hidden");
       const _subtypeRow = document.getElementById("file-info-subtype-row");
       if (_subtypeRow) _subtypeRow.classList.add("hidden");
+      const _simPanel = document.getElementById("file-info-simulate-panel");
+      if (_simPanel) _simPanel.classList.add("hidden");
       try {
         const res = await fetch(`/api/media/${id}/info`);
         if (!res.ok) throw new Error("HTTP " + res.status);
@@ -1467,6 +1553,24 @@
     modal.addEventListener("click", (e) => { if (e.target === modal) close(); });
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && !modal.classList.contains("hidden")) close();
+    });
+    if (simulateBtn) simulateBtn.addEventListener("click", async () => {
+      if (!currentInfo) return;
+      const panel = document.getElementById("file-info-simulate-panel");
+      const curEl = document.getElementById("sim-current");
+      const planEl = document.getElementById("sim-result");
+      panel.classList.remove("hidden");
+      curEl.textContent = I18N.simLoading;
+      planEl.textContent = "";
+      try {
+        const res = await fetch(`/api/media/${currentInfo.id}/simulate`);
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        renderSimulation(await res.json());
+      } catch (err) {
+        curEl.textContent = I18N.simError;
+        planEl.textContent = "";
+        console.error(err);
+      }
     });
     if (streamsBtn) streamsBtn.addEventListener("click", () => {
       if (!currentInfo) return;
