@@ -1,5 +1,5 @@
 """
-Media container/codec compatibility matrix (phase 2 video).
+Media container/codec compatibility matrix (video rules).
 
 Single source of truth used by:
   - the profile form (which options are selectable per container),

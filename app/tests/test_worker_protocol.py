@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Simulated Phase 2 protocol tests (no real media jobs, disposable SQLite DB).
+"""Simulated worker protocol tests (no real media jobs, disposable SQLite DB).
 
 Covers: pause/resume respecting claim, lease expiry -> requeue, fail ->
 automatic retry, retry exhaustion, complete, and history bookkeeping.
@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 
 # Use a disposable database before importing database/models/main.
 if not os.environ.get("THRESHERR_DB_PATH", "").startswith("/tmp/"):
-    os.environ["THRESHERR_DB_PATH"] = tempfile.mktemp(prefix="thresherr_test_phase2_", suffix=".db")
+    os.environ["THRESHERR_DB_PATH"] = tempfile.mktemp(prefix="thresherr_test_protocol_", suffix=".db")
 DB_PATH = os.environ["THRESHERR_DB_PATH"]
 
 sys.path.insert(0, "/app")

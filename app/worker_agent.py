@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Thresherr Phase 2 HTTP worker agent (no database access).
+"""Thresherr HTTP worker agent (no database access).
 
 Registers with the orchestrator, long-polls for jobs, executes the resolved
 job_plan locally, reports progress and finalizes the output on this filesystem.

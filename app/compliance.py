@@ -128,7 +128,7 @@ def compliance_from_summary(media, profile, ignore_spam: bool = False) -> bool:
                 if lang not in sub_allowed:
                     return False
 
-    # --- Video (phase 2: codec / resolution cap / bitrate cap) ---
+    # --- Video (codec / resolution cap / bitrate cap) ---
     target_video = compat.VIDEO_FFPROBE.get((profile.video_codec or "").lower())
     if target_video and (media.video_codec or "").lower() != target_video:
         return False

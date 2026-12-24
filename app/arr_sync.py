@@ -32,7 +32,7 @@ RESOLUTION_RE = re.compile(r"(?<!\d)(2160p|1440p|1080p|720p|576p|480p)(?!\d)")
 EPISODE_RE = re.compile(r"(?i)S\d+E\d+")
 ARR_KINDS = ("radarr", "sonarr")
 
-# Set this in an environment that must never write to *arr (the workshop): the
+# Set this in an environment that must never write to *arr (read-only environments): the
 # preview keeps working, the sync refuses. A test database describes test
 # files, and pairing them against the real *arr would write test values there.
 READ_ONLY_ENV = "THRESHERR_ARR_READ_ONLY"

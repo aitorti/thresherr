@@ -1,4 +1,4 @@
-"""DB-side queue helpers for the orchestrator (Phase 2)."""
+"""DB-side queue helpers for the orchestrator."""
 from datetime import datetime, timedelta, timezone
 
 import models

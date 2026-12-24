@@ -1,8 +1,8 @@
 FROM python:3.11-slim-bookworm
 
-# Utilidades de medios: ffmpeg (transcodificación), MKVToolNix (mkvinfo/
-# mkvpropedit para detección y etiquetado de idiomas en Matroska) y
-# MediaInfo (lectura alternativa de metadatos).
+# Media tools: ffmpeg (transcoding), MKVToolNix (mkvinfo/mkvpropedit for
+# Matroska track inspection and tagging) and MediaInfo (alternative metadata
+# reader).
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ffmpeg \
         mkvtoolnix \
@@ -13,9 +13,9 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Modelo de deteccion de idioma (fastText lid.176.ftz, ~1 MB). Va DENTRO de la
-# imagen para que cualquier instalacion lo tenga sin descargar nada a mano:
-# la app queda plug and play y la deteccion funciona incluso sin red.
+# Language detection model (fastText lid.176.ftz, ~1 MB). It is bundled in
+# the image so a fresh installation works out of the box, even without network
+# access at runtime.
 RUN mkdir -p /opt/thresherr/models \
  && python -c "import shutil,urllib.request as u; r=u.urlopen('https://dl.fbaipublicfiles.com/fasttext/supervised-models/lid.176.ftz', timeout=120); f=open('/opt/thresherr/models/lid.176.ftz','wb'); shutil.copyfileobj(r,f); f.close()" \
  && ls -l /opt/thresherr/models

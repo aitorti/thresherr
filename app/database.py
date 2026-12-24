@@ -8,7 +8,7 @@ from datetime import datetime
 # Default: /data/thresherr.db (dedicated data volume, separated from code).
 DB_PATH = os.environ.get("THRESHERR_DB_PATH", "/data/thresherr.db")
 
-# Ensure the parent directory exists (e.g. local dev without the volume)
+# Ensure the parent directory exists (e.g. local runs without a data volume)
 os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
 
 

@@ -1,19 +1,37 @@
 # Contributing to Thresherr 🌾
 
-First of all, thank you for considering contributing to Thresherr!
-It's people like you who make the open-source community such an amazing place.
-Please keep in mind that this is my first software project, so I apologize if I don't know how to do things, don't do them correctly, etc.
-I'm using AI tools to learn how to use GitHub and software development in general.
-Please be patient.
+Thank you for considering a contribution to Thresherr.
 
-## How Can I Help?
-- **Reporting Bugs:** Create an issue describing the bug and how to reproduce it.
-- **Suggesting Enhancements:** Open an issue to discuss new features.
-- **Pull Requests:** 1. Fork the repository.
-    2. Create a feature branch (`git checkout -b feature/AmazingFeature`).
-    3. Commit your changes (`git commit -m 'Add some AmazingFeature'`).
-    4. Push to the branch (`git push origin feature/AmazingFeature`).
-    5. Open a Pull Request.
+## Ways to contribute
 
-## Environment Setup
-(We will fill this section once our Docker environment is ready).
+- **Report bugs** — open an issue with steps to reproduce, expected behavior, actual behavior and relevant logs.
+- **Suggest enhancements** — open an issue describing the use case and the desired behavior.
+- **Submit pull requests** — fork the repository, create a focused branch and open a pull request.
+
+## Pull request workflow
+
+1. Fork the repository.
+2. Create a branch:
+   ```bash
+   git checkout -b feature/short-description
+   ```
+3. Make focused changes and update documentation when behavior or configuration changes.
+4. Run the worker protocol tests:
+   ```bash
+   docker compose exec app env THRESHERR_DB_PATH=/tmp/thresherr_test_protocol.db \
+     python3 tests/test_worker_protocol.py
+   ```
+5. Commit with a clear message and push your branch.
+6. Open a pull request describing what changed and why.
+
+## Guidelines
+
+- Keep changes small and scoped to the issue or feature.
+- Preserve database compatibility through additive migrations.
+- Do not commit secrets, personal API keys, `.env` files or local `docker-compose.override.yml` files.
+- Update `README.md` and `docs/` when adding configuration options or user-facing behavior.
+- Be constructive and respectful in issues and reviews.
+
+## Reporting security issues
+
+Please report security-sensitive issues privately to the repository maintainer rather than opening a public issue.

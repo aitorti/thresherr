@@ -34,7 +34,7 @@ services:
     container_name: ${WORKER_CONTAINER_NAME:-thresherr-worker}
     environment:
       THRESHERR_ARR_READ_ONLY: "${ARR_READ_ONLY:-0}"
-      THRESHERR_ORCHESTRATOR_URL: "http://app:8000"
+      THRESHERR_ORCHESTRATOR_URL: "${THRESHERR_ORCHESTRATOR_URL:-http://app:8000}"
       THRESHERR_WORKER_NAME: "${WORKER_NAME:-worker}"
       THRESHERR_WORKER_TOKEN_FILE: "/data/worker/token"
       THRESHERR_API_KEY: "${THRESHERR_API_KEY:-}"

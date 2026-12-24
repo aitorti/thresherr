@@ -179,7 +179,7 @@ def worker_state(db) -> dict:
     started = parse_setting_ts(_get_setting(db, "worker_started_at"))
     paused = (_get_setting(db, "worker_paused") or "0") == "1"
 
-    # Phase 2 HTTP workers: freshest last_seen from the workers table.
+    # HTTP workers: freshest last_seen from the workers table.
     try:
         latest_worker = (
             db.query(models.Worker)
@@ -218,7 +218,7 @@ def worker_state(db) -> dict:
         else:
             state = "stopped"
 
-    # Prefer the active Phase 2 Job's media file for the busy label.
+    # Prefer the active Job's media file for the busy label.
     busy_file = busy.file_name if busy else None
     try:
         active_job = (

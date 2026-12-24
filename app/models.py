@@ -283,7 +283,7 @@ class JobHistory(Base):
 
 
 # --------------------
-# Phase 2: worker agents and job dispatch
+# Worker agents and job dispatch
 # --------------------
 class Worker(Base):
     __tablename__ = "workers"

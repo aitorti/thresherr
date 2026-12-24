@@ -149,7 +149,7 @@ def inspect_file(media: Any) -> dict:
     if container and "," in container:
         container = container.split(",")[0].strip()
 
-    # Video metadata (phase 2: codec/res/bitrate rules + HDR detection)
+    # Video metadata (codec/res/bitrate rules + HDR detection)
     video_info = {
         "codec": None,
         "width": None,
@@ -683,7 +683,6 @@ def build_job_plan(
     """
     Build a job_plan based on inspection and profile.
 
-    Phase 2:
     - Video is transcoded when it does not match the profile (codec /
       resolution cap / bitrate cap); HDR sources are tonemapped to SDR.
     - Audio/subtitle cleanup as before.
@@ -797,7 +796,7 @@ def _video_is_hdr(video_info: dict) -> bool:
 
 def decide_video_stream(inspection: dict, profile: Any, accel: str | None = None) -> dict:
     """
-    Decide what to do with the video stream (phase 2).
+    Decide what to do with the video stream.
 
     The video is copied when it already matches the profile (codec,
     resolution tier and bitrate cap); otherwise it is transcoded to the

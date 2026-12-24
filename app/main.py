@@ -394,7 +394,7 @@ def require_api_key(request: Request, db: Session = Depends(get_db)) -> None:
 api_v1 = APIRouter(prefix="/api/v1", dependencies=[Depends(require_api_key)])
 
 # -------------------------------------------------
-# PHASE 2: WORKER AGENT API (HTTP pull workers)
+# WORKER AGENT API (HTTP pull workers)
 # -------------------------------------------------
 worker_api = APIRouter(prefix="/api/worker", tags=["worker"])
 

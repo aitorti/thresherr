@@ -11,7 +11,7 @@ Thresherr feels at home next to them:
 - Line format: 2026-08-25 18:30:00.123|INFO|Thresherr.Worker|message
 - Every record also lands in the `logs` SQLite table (System -> Logs UI)
 - Sensitive values (apikey, password, token, ...) are masked in every sink
-- Timestamps are rendered in Europe/Madrid (Aitor's timezone)
+- Timestamps are rendered in Europe/Madrid (default display timezone)
 
 Usage:
     from logging_setup import setup_logging, get_logger
