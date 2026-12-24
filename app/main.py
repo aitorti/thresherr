@@ -1,5 +1,5 @@
 from fastapi import FastAPI, Request, Form, Depends, HTTPException, Query, Body
-from fastapi.responses import HTMLResponse, RedirectResponse, FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, FileResponse, JSONResponse, Response
 from fastapi.templating import Jinja2Templates
 from fastapi import APIRouter
 from starlette.concurrency import run_in_threadpool
@@ -397,6 +397,121 @@ api_v1 = APIRouter(prefix="/api/v1", dependencies=[Depends(require_api_key)])
 # -------------------------------------------------
 worker_api = APIRouter(prefix="/api/worker", tags=["worker"])
 
+WORKER_LEASE_SECONDS = 180
+
+
+def _worker_now():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _requeue_expired_leases(db: Session) -> int:
+    now = _worker_now()
+    expired = (
+        db.query(models.Job)
+        .filter(
+            models.Job.status.in_(("leased", "running")),
+            models.Job.lease_expires_at.isnot(None),
+            models.Job.lease_expires_at < now,
+        )
+        .all()
+    )
+    for job in expired:
+        job.status = "expired"
+        job.finished_at = now
+        job.error = "lease expired"
+        media = db.query(models.MediaFile).filter(models.MediaFile.id == job.media_file_id).first()
+        if media and media.status == "processing":
+            media.status = "queued"
+            media.started_at = None
+            media.progress_pct = None
+            media.progress_speed = None
+            media.progress_eta_s = None
+            media.progress_fps = None
+            media.progress_updated_at = None
+        ui_logger.warning(
+            "Worker lease expired: job id=%s media_id=%s", job.id, job.media_file_id
+        )
+    if expired:
+        db.commit()
+    return len(expired)
+
+
+def _claim_next_worker_job(db: Session, worker_row: models.Worker) -> dict | None:
+    _requeue_expired_leases(db)
+    for _ in range(3):
+        media = (
+            db.query(models.MediaFile)
+            .options(joinedload(models.MediaFile.library).joinedload(models.Library.profile))
+            .filter(models.MediaFile.status == "queued")
+            .order_by(models.MediaFile.id.asc())
+            .first()
+        )
+        if not media:
+            return None
+        now = _worker_now()
+        updated = (
+            db.query(models.MediaFile)
+            .filter(models.MediaFile.id == media.id, models.MediaFile.status == "queued")
+            .update(
+                {models.MediaFile.status: "processing", models.MediaFile.started_at: now},
+                synchronize_session=False,
+            )
+        )
+        if updated != 1:
+            db.rollback()
+            continue
+        db.commit()
+        db.refresh(media)
+        profile = media.library.profile if media.library is not None else None
+        if profile is None:
+            media.status = "failed"
+            media.last_error = "No library profile"
+            media.finished_at = now
+            db.commit()
+            continue
+        try:
+            inspection = worker.inspect_file(media)
+            plan = worker.build_job_plan(media, profile, inspection)
+        except Exception as exc:
+            db.rollback()
+            media = db.query(models.MediaFile).filter(models.MediaFile.id == media.id).first()
+            if media:
+                media.status = "failed"
+                media.last_error = f"plan failed: {exc}"
+                media.finished_at = _worker_now()
+                db.commit()
+            ui_logger.warning("Worker claim plan failed for media id=%s: %s", media.id if media else "?", exc)
+            continue
+        job = models.Job(
+            media_file_id=media.id,
+            worker_id=worker_row.id,
+            status="leased",
+            plan_json=json.dumps(plan, indent=2),
+            attempt=1,
+            created_at=now,
+            leased_at=now,
+            lease_expires_at=now + timedelta(seconds=WORKER_LEASE_SECONDS),
+        )
+        media.job_plan = json.dumps(plan, indent=2)
+        worker_row.last_seen = now
+        worker_row.status = "busy"
+        db.add(job)
+        db.commit()
+        db.refresh(job)
+        return {
+            "job_id": job.id,
+            "media_id": media.id,
+            "file_name": media.file_name,
+            "input_path": media.full_path,
+            "temp_path": media.library.temp_path if media.library else None,
+            "container": plan.get("container"),
+            "lease_seconds": WORKER_LEASE_SECONDS,
+            "lease_expires_at": job.lease_expires_at.isoformat() if job.lease_expires_at else None,
+            "attempt": job.attempt,
+            "job_plan": plan,
+        }
+    return None
+
 
 def _hash_worker_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
@@ -464,8 +579,62 @@ def worker_heartbeat(
         worker.version = str(data.get("version"))[:50]
     if data.get("capabilities") is not None:
         worker.capabilities = json.dumps(data.get("capabilities") or {}, ensure_ascii=False)
+    active_job_id = data.get("active_job_id")
+    if active_job_id is not None:
+        job = (
+            db.query(models.Job)
+            .filter(models.Job.id == active_job_id, models.Job.worker_id == worker.id)
+            .first()
+        )
+        if job and job.status in ("leased", "running"):
+            job.lease_expires_at = worker.last_seen + timedelta(seconds=WORKER_LEASE_SECONDS)
     db.commit()
     return {"ok": True, "worker_id": worker.id, "server_time": worker.last_seen.isoformat()}
+
+
+@worker_api.post("/claim")
+def worker_claim(
+    payload: Optional[Dict] = Body(None),
+    wait: int = Query(25, ge=0, le=30),
+    db: Session = Depends(get_db),
+    worker: models.Worker = Depends(require_worker),
+):
+    """Long-poll for the next queued media job; returns 204 on timeout."""
+    data = payload or {}
+    wait_s = int(data.get("wait_seconds", wait) if data.get("wait_seconds") is not None else wait)
+    wait_s = max(0, min(wait_s, 30))
+    deadline = time.monotonic() + wait_s
+    while True:
+        job = _claim_next_worker_job(db, worker)
+        if job:
+            return job
+        if time.monotonic() >= deadline:
+            return Response(status_code=204)
+        db.rollback()
+        time.sleep(1.0)
+
+
+@worker_api.post("/jobs/{job_id}/lease")
+def worker_lease(
+    job_id: int,
+    db: Session = Depends(get_db),
+    worker: models.Worker = Depends(require_worker),
+):
+    job = (
+        db.query(models.Job)
+        .filter(models.Job.id == job_id, models.Job.worker_id == worker.id)
+        .first()
+    )
+    if not job or job.status not in ("leased", "running"):
+        raise HTTPException(status_code=404, detail="Job not found or not active")
+    now = _worker_now()
+    if job.status == "leased":
+        job.status = "running"
+        job.started_at = now
+    job.lease_expires_at = now + timedelta(seconds=WORKER_LEASE_SECONDS)
+    worker.last_seen = now
+    db.commit()
+    return {"ok": True, "job_id": job.id, "lease_expires_at": job.lease_expires_at.isoformat()}
 
 
 app.include_router(worker_api)
