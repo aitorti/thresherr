@@ -638,9 +638,10 @@ def worker_claim(
     wait_s = max(0, min(wait_s, 30))
     deadline = time.monotonic() + wait_s
     while True:
-        job = _claim_next_worker_job(db, worker)
-        if job:
-            return job
+        if (_get_setting(db, "worker_paused", "0") or "0") != "1":
+            job = _claim_next_worker_job(db, worker)
+            if job:
+                return job
         if time.monotonic() >= deadline:
             return Response(status_code=204)
         db.rollback()
