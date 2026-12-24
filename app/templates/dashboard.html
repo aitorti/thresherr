@@ -73,6 +73,7 @@
 <div id="dashboard-content">
 <form id="dashFilters" method="get" action="/" class="flex flex-wrap items-center gap-3 mb-4">
   <input type="hidden" name="q" value="{{ q }}">
+  <input type="hidden" name="view" value="{{ view }}">
 
   <!-- View toggle -->
   <div class="flex rounded-md overflow-hidden border border-slate-700">
@@ -149,7 +150,7 @@
     <option value="without" {% if spam == 'without' %}selected{% endif %}>{{ t('filter.spam_without') }}</option>
   </select>
 
-  <a href="/" class="text-xs text-slate-500 hover:text-slate-300 underline">✕ {{ t('search.clear') }}</a>
+  <a href="/?view={{ view }}" class="text-xs text-slate-500 hover:text-slate-300 underline">✕ {{ t('search.clear') }}</a>
   <span class="text-xs text-slate-500">{{ t('dash.count', count=total_count) }}</span>
 </form>
 
@@ -1295,6 +1296,13 @@
       let fd;
       try { fd = new FormData(form, e.submitter || undefined); }
       catch (_) { fd = new FormData(form); if (e.submitter && e.submitter.name) fd.append(e.submitter.name, e.submitter.value || ""); }
+      // Keep the current view when filters/sort/per-page submit the form.
+      if (e.submitter && e.submitter.name === "view" && e.submitter.value) {
+        fd.set("view", e.submitter.value);
+      } else if (!fd.get("view")) {
+        const currentView = new URLSearchParams(window.location.search).get("view") || localStorage.getItem("thresherr.view") || "table";
+        if (currentView) fd.set("view", currentView);
+      }
       const params = new URLSearchParams();
       for (const [k, v] of fd.entries()) { if (v !== "") params.append(k, v); }
       load(base.pathname + (params.toString() ? "?" + params.toString() : ""), true);
