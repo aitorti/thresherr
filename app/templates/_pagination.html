@@ -8,7 +8,7 @@
       <span class="px-2 py-0.5 rounded border border-slate-700 bg-slate-800 text-slate-600 opacity-40">‹</span>
     {% endif %}
     <form method="get" action="{{ request.url.path }}" class="inline-flex items-center gap-1">
-      {% for k, v in {'q': q, 'view': view, 'sort': sort, 'dir': dir, 'status': status, 'library': library, 'quality': quality, 'audio': audio, 'subs': subs, 'per_page': per_page}.items() %}
+      {% for k, v in {'q': q, 'view': view, 'sort': sort, 'dir': dir, 'status': status, 'library': library, 'quality': quality, 'audio': audio, 'subs': subs, 'spam': spam|default(''), 'per_page': per_page}.items() %}
         {% if v not in ('', none) %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}
       {% endfor %}
       <input type="number" name="page" min="1" max="{{ total_pages }}" value="{{ page }}"

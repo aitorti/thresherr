@@ -481,5 +481,8 @@
   "subtype.cc": "CC",
   "dash.modal.subtitle_not_allowed": "Subtítulos con tipo no permitido por el perfil (permitidos: {allowed}): {tracks}.",
   "fileinfo.subtitle_not_allowed": "Tipos de subtítulo no permitidos",
-  "fileinfo.subtitle_not_allowed_text": "El fichero tiene tipos no permitidos: {bad}."
+  "fileinfo.subtitle_not_allowed_text": "El fichero tiene tipos no permitidos: {bad}.",
+  "filter.spam": "Spam",
+  "filter.spam_with": "Con spam",
+  "filter.spam_without": "Sin spam"
 }

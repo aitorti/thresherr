@@ -4,7 +4,7 @@ from fastapi.templating import Jinja2Templates
 from fastapi import APIRouter
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import case, func
+from sqlalchemy import and_, case, func, or_
 from database import engine, SessionLocal, DB_PATH
 import artwork
 from scanner import get_video_metadata, apply_fresh_metadata, SUMMARY_FIELDS
@@ -633,6 +633,7 @@ def dashboard(
     quality: str = "",
     audio: str = "",
     subs: str = "",
+    spam: str = "",
     page: int = 1,
     per_page: str = "20",
     db: Session = Depends(get_db),
@@ -661,6 +662,20 @@ def dashboard(
         query = query.filter(models.MediaFile.audio_languages.ilike(f"%{audio}%"))
     if subs:
         query = query.filter(models.MediaFile.subtitle_languages.ilike(f"%{subs}%"))
+    if spam == "with":
+        query = query.filter(
+            models.MediaFile.metadata_spam.isnot(None),
+            models.MediaFile.metadata_spam != "",
+            models.MediaFile.metadata_spam != "[]",
+        )
+    elif spam == "without":
+        query = query.filter(
+            or_(
+                models.MediaFile.metadata_spam.is_(None),
+                models.MediaFile.metadata_spam == "",
+                models.MediaFile.metadata_spam == "[]",
+            )
+        )
 
     def _prepare(mf):
         mf.has_stream_overrides = mf.stream_overrides is not None
@@ -752,7 +767,7 @@ def dashboard(
     base_qs = urlencode({k: v for k, v in {
         "q": q, "view": view, "sort": sort, "dir": dir, "status": status,
         "library": library, "quality": quality, "audio": audio, "subs": subs,
-        "per_page": per_page,
+        "spam": spam, "per_page": per_page,
     }.items() if v not in ("", None)})
 
     # Filter options (derived from real data)
@@ -802,6 +817,7 @@ def dashboard(
         quality=quality,
         audio=audio,
         subs=subs,
+        spam=spam,
         libraries=libraries,
         resolutions=resolutions,
         audio_langs=audio_langs,

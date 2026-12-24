@@ -143,6 +143,12 @@
     {% endfor %}
   </select>
 
+  <select name="spam" onchange="this.form.requestSubmit()" class="px-2 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-amber-500">
+    <option value="">{{ t('filter.spam') }}: {{ t('filter.all') }}</option>
+    <option value="with" {% if spam == 'with' %}selected{% endif %}>{{ t('filter.spam_with') }}</option>
+    <option value="without" {% if spam == 'without' %}selected{% endif %}>{{ t('filter.spam_without') }}</option>
+  </select>
+
   <a href="/" class="text-xs text-slate-500 hover:text-slate-300 underline">✕ {{ t('search.clear') }}</a>
   <span class="text-xs text-slate-500">{{ t('dash.count', count=total_count) }}</span>
 </form>
@@ -177,7 +183,7 @@
             data-und-blocked="{% if (file.audio_languages and "und" in file.audio_languages) or (file.subtitle_languages and "und" in file.subtitle_languages) %}{% if not file.stream_overrides %}true{% else %}false{% endif %}{% else %}false{% endif %}"
        data-profile-compliant="{{ 'true' if file.profile_compliant else 'false' }}"
        data-source-changed="{{ 'true' if file.source_changed_at else 'false' }}" data-unreadable="{{ 'true' if file.unreadable_at else 'false' }}">
-          <td class="px-4 py-3 font-semibold text-slate-100 truncate max-w-[280px]" data-field="file_name" title="{{ file.file_name }}">{{ file.file_name }}</td>
+          <td class="px-4 py-3 font-semibold text-slate-100 truncate max-w-[280px]" data-field="file_name" title="{{ file.file_name }}">{{ file.file_name }}{% if file.metadata_spam %} <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-900/40 text-amber-300 border border-amber-700/60 text-[9px] font-bold uppercase align-middle" title="{{ t('filter.spam') }}">⚠ spam</span>{% endif %}</td>
           <td class="px-4 py-3 text-slate-400 font-mono whitespace-nowrap">{{ file.year or '—' }}</td>
           <td class="px-4 py-3 text-slate-500 font-mono italic whitespace-nowrap">{{ file.library.name if file.library else '—' }}</td>
           <td class="px-4 py-3 text-slate-400 font-mono whitespace-nowrap" data-field="resolution">{{ file.resolution or '—' }}</td>
