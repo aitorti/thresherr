@@ -295,6 +295,7 @@ async def auth_middleware(request: Request, call_next):
     if (
         path == "/login"
         or path.startswith("/api/v1")
+        or path.startswith("/api/worker/")
         or path.startswith("/api/webhooks/")
     ):
         return await call_next(request)
@@ -390,6 +391,85 @@ def require_api_key(request: Request, db: Session = Depends(get_db)) -> None:
 
 # External API (v1) — the seed for *arr-style integrations
 api_v1 = APIRouter(prefix="/api/v1", dependencies=[Depends(require_api_key)])
+
+# -------------------------------------------------
+# PHASE 2: WORKER AGENT API (HTTP pull workers)
+# -------------------------------------------------
+worker_api = APIRouter(prefix="/api/worker", tags=["worker"])
+
+
+def _hash_worker_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def require_worker(request: Request, db: Session = Depends(get_db)) -> models.Worker:
+    token = request.headers.get("X-Worker-Token") or ""
+    if token.lower().startswith("bearer "):
+        token = token[7:].strip()
+    if not token:
+        raise HTTPException(status_code=401, detail="Missing worker token")
+    worker = (
+        db.query(models.Worker)
+        .filter(models.Worker.token_hash == _hash_worker_token(token))
+        .first()
+    )
+    if not worker or not worker.enabled:
+        raise HTTPException(status_code=401, detail="Invalid worker token")
+    return worker
+
+
+@worker_api.post("/register")
+def worker_register(
+    payload: Optional[Dict] = Body(None),
+    db: Session = Depends(get_db),
+    _: None = Depends(require_api_key),
+):
+    """Register a worker using the global API key and issue its own token."""
+    data = payload or {}
+    name = str(data.get("name") or "worker").strip()[:100] or "worker"
+    token = secrets.token_urlsafe(32)
+    worker = models.Worker(
+        worker_key=secrets.token_hex(8),
+        name=name,
+        token_hash=_hash_worker_token(token),
+        version=str(data.get("version") or "")[:50] or None,
+        capabilities=json.dumps(data.get("capabilities") or {}, ensure_ascii=False),
+        status="idle",
+        last_seen=datetime.now(timezone.utc).replace(tzinfo=None),
+    )
+    db.add(worker)
+    db.commit()
+    db.refresh(worker)
+    ui_logger.info("Worker registered: id=%s name=%s key=%s", worker.id, worker.name, worker.worker_key)
+    return {
+        "worker_id": worker.id,
+        "worker_key": worker.worker_key,
+        "token": token,
+        "heartbeat_interval": 10,
+        "claim_wait_seconds": 25,
+    }
+
+
+@worker_api.post("/heartbeat")
+def worker_heartbeat(
+    payload: Optional[Dict] = Body(None),
+    db: Session = Depends(get_db),
+    worker: models.Worker = Depends(require_worker),
+):
+    data = payload or {}
+    worker.last_seen = datetime.now(timezone.utc).replace(tzinfo=None)
+    if data.get("status"):
+        worker.status = str(data.get("status"))[:30]
+    if data.get("version"):
+        worker.version = str(data.get("version"))[:50]
+    if data.get("capabilities") is not None:
+        worker.capabilities = json.dumps(data.get("capabilities") or {}, ensure_ascii=False)
+    db.commit()
+    return {"ok": True, "worker_id": worker.id, "server_time": worker.last_seen.isoformat()}
+
+
+app.include_router(worker_api)
+
 
 
 @api_v1.get("/system/status")

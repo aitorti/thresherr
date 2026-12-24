@@ -280,3 +280,39 @@ class JobHistory(Base):
     size_original = Column(BigInteger, nullable=True)
     size_final = Column(BigInteger, nullable=True)
     output_path = Column(Text, nullable=True)
+
+
+# --------------------
+# Phase 2: worker agents and job dispatch
+# --------------------
+class Worker(Base):
+    __tablename__ = "workers"
+
+    id = Column(Integer, primary_key=True, index=True)
+    worker_key = Column(String, unique=True, nullable=False, index=True)
+    name = Column(String, nullable=False)
+    token_hash = Column(String, unique=True, nullable=False, index=True)
+    version = Column(String, nullable=True)
+    capabilities = Column(Text, nullable=True)  # JSON
+    status = Column(String, nullable=False, default="idle")
+    last_seen = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    enabled = Column(Boolean, nullable=False, default=True)
+
+
+class Job(Base):
+    __tablename__ = "jobs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    media_file_id = Column(Integer, ForeignKey("media_files.id"), nullable=False, index=True)
+    worker_id = Column(Integer, ForeignKey("workers.id"), nullable=True, index=True)
+    status = Column(String, nullable=False, default="queued")  # queued/leased/running/completed/failed/cancelled
+    plan_json = Column(Text, nullable=True)
+    result_json = Column(Text, nullable=True)
+    error = Column(Text, nullable=True)
+    attempt = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime, nullable=False)
+    leased_at = Column(DateTime, nullable=True)
+    lease_expires_at = Column(DateTime, nullable=True)
+    started_at = Column(DateTime, nullable=True)
+    finished_at = Column(DateTime, nullable=True)
