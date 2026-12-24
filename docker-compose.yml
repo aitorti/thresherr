@@ -1,70 +1,62 @@
 # ─────────────────────────────────────────────────────────────
-# Thresherr — docker-compose del TALLER de desarrollo (/git).
-# Contenedores dev (thresherr-dev-app / thresherr-dev-worker, puerto
-# 8506) con --reload activo para iterar rápido. Monta la zona de
-# pruebas (/mnt/test500gb), NO la biblioteca real.
-# Para una instalación estable/producción usa una copia propia (ver
-# /docker/thresherr en la máquina de Aitor) con tus rutas reales.
-# GPU: el backend se elige en docker-compose.override.yml
-# (hwaccel.transcoding.yml: cpu | nvenc | vaapi | qsv).
+# Thresherr — base docker-compose (generic install).
+#
+# The app owns the SQLite database and the UI; the worker is an HTTP
+# agent (worker_agent.py) with no database access. It registers with the
+# app, long-polls for jobs, reports progress and finalizes output locally.
+#
+# Local machine overrides (not tracked):
+#   .env                       → project name, ports, media/temp paths, worker name
+#   docker-compose.override.yml → hardware accel (hwaccel.transcoding.yml)
+#                                 and the worker bootstrap API key
+#
+# GPU: choose the backend in docker-compose.override.yml:
+#   cpu | nvenc | vaapi | qsv
 # ─────────────────────────────────────────────────────────────
-name: thresherr-dev
+name: ${COMPOSE_NAME:-thresherr}
 
 services:
   app:
     build: .
-    container_name: thresherr-dev-app
+    container_name: ${APP_CONTAINER_NAME:-thresherr-app}
     environment:
-      # El taller NO escribe en *arr: la previsualizacion funciona, la
-      # sincronizacion se niega. Su base de datos describe ficheros de
-      # prueba, y emparejarlos contra el *arr real escribiria alli datos
-      # de esos ficheros de prueba.
-      THRESHERR_ARR_READ_ONLY: "1"
+      THRESHERR_ARR_READ_ONLY: "${ARR_READ_ONLY:-0}"
     ports:
-      - "8506:8000"
+      - "${APP_PORT:-8505}:8000"
     volumes:
       - ./app:/app
       - ./data:/data
-#      - /mnt/:/media
-      - /mnt/test500gb:/media/test_g
-      - /temp:/temp
+      - ${MEDIA_HOST:-/multimedia}:${MEDIA_TARGET:-/media}
+      - ${TEMP_HOST:-/temp}:/temp
     restart: unless-stopped
 
   worker:
     build: .
-    container_name: thresherr-dev-worker
+    container_name: ${WORKER_CONTAINER_NAME:-thresherr-worker}
     environment:
-      # El taller NO escribe en *arr: la previsualizacion funciona, la
-      # sincronizacion se niega. Su base de datos describe ficheros de
-      # prueba, y emparejarlos contra el *arr real escribiria alli datos
-      # de esos ficheros de prueba.
-      THRESHERR_ARR_READ_ONLY: "1"
-    command: ["python", "worker.py"]
-    # ── Límite de CPU opcional (red de seguridad) ─────────────────────
-    # El escaneo y el transcode pueden saturar el host en bibliotecas
-    # grandes. Descomenta 'cpus' y ajusta el valor a TU hardware
-    # (requiere docker compose v2 y recrear el contenedor):
-    #   cpus: "4.0"   → 50% de una máquina de 8 hilos (ej. Xeon 4C/8T)
+      THRESHERR_ARR_READ_ONLY: "${ARR_READ_ONLY:-0}"
+      THRESHERR_ORCHESTRATOR_URL: "http://app:8000"
+      THRESHERR_WORKER_NAME: "${WORKER_NAME:-worker}"
+      THRESHERR_WORKER_TOKEN_FILE: "/data/worker/token"
+      THRESHERR_API_KEY: "${THRESHERR_API_KEY:-}"
+      THRESHERR_PATH_MAPPINGS: "${THRESHERR_PATH_MAPPINGS:-}"
+    command: ["python", "worker_agent.py"]
+    # ── Optional CPU cap (safety net) ─────────────────────────────────
+    # Uncomment and adjust to your hardware (requires recreating the worker):
     # cpus: "4.0"
-    # ── Aceleración hardware (patrón Immich) ──────────────────────────
-    # Para transcode con GPU/QuickSync/VA-API descomenta estas 3 líneas y
-    # elige el backend cambiando UNA SOLA línea (service:):
-    #   cpu   → transcode por CPU (por defecto)
-    #   nvenc → NVIDIA NVENC (añade la GPU al contenedor)
-    #   vaapi → VA-API (AMD / Intel iGPU)
-    #   qsv   → Intel QuickSync
-    # El fichero hwaccel.transcoding.yml inyecta THRESHERR_ACCEL al worker
-    # y le da acceso al dispositivo; el worker verifica el backend al
-    # arrancar y cae a CPU con aviso en Health si no está disponible.
-    # extends:
-    #   file: hwaccel.transcoding.yml
-    #   service: cpu
+    # ── Hardware acceleration (Immich-style) ──────────────────────────
+    # Set in docker-compose.override.yml:
+    #   extends:
+    #     file: hwaccel.transcoding.yml
+    #     service: nvenc   # cpu | nvenc | vaapi | qsv
+    # The override injects THRESHERR_ACCEL + the device; the agent probes it
+    # at startup and the app builds the job plan with that effective accel.
     volumes:
       - ./app:/app
-      - ./data:/data
-#      - /mnt/:/media
-      - /mnt/test500gb:/media/test_g
-      - /temp:/temp
+      - ${MEDIA_HOST:-/multimedia}:${MEDIA_TARGET:-/media}
+      - ${TEMP_HOST:-/temp}:/temp
+      - ./data/recycle_bin:/data/recycle_bin
+      - ./data/worker:/data/worker
     depends_on:
       - app
     restart: unless-stopped

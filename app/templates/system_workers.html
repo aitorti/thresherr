@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="max-w-5xl">
+  <div class="text-xs text-slate-500 font-semibold mb-1">{{ t('nav.system') }} → {{ t('workers.title') }}</div>
+  <h1 class="text-2xl font-extrabold text-slate-100 mb-2">{{ t('workers.title') }}</h1>
+
+  <div class="flex items-center gap-2 mb-4 text-sm">
+    <span class="text-slate-400">{{ t('status.worker') }}:</span>
+    {% if worker.paused %}
+      <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-bold bg-amber-900/60 text-amber-300 border border-amber-700"><span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>{{ t('status.worker.paused') }}</span>
+    {% elif worker.state == 'running' %}
+      <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-bold bg-green-900/60 text-green-300 border border-green-700"><span class="w-1.5 h-1.5 rounded-full bg-green-400"></span>{{ t('status.worker.running') }}</span>
+    {% elif worker.state == 'processing' %}
+      <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-bold bg-blue-900/60 text-blue-300 border border-blue-700"><span class="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse"></span>{{ t('status.worker.processing') }}</span>
+    {% elif worker.state == 'stopped' %}
+      <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-bold bg-red-900/60 text-red-300 border border-red-700"><span class="w-1.5 h-1.5 rounded-full bg-red-400"></span>{{ t('status.worker.stopped') }}</span>
+    {% else %}
+      <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-bold bg-slate-800 text-slate-400 border border-slate-700"><span class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>{{ t('status.worker.never') }}</span>
+    {% endif %}
+    {% if worker.busy_file %}<span class="text-xs text-slate-500 truncate" title="{{ worker.busy_file }}">· {{ worker.busy_file }}</span>{% endif %}
+    <form method="post" action="/system/worker/{{ 'resume' if worker.paused else 'pause' }}" class="ml-auto">
+      <button type="submit" class="px-3 py-1 rounded-md text-xs font-bold border transition-colors {% if worker.paused %}bg-emerald-600 text-slate-950 border-emerald-500 hover:bg-emerald-500{% else %}bg-amber-600 text-slate-950 border-amber-500 hover:bg-amber-500{% endif %}">
+        {% if worker.paused %}{{ t('status.worker.resume') }}{% else %}{{ t('status.worker.pause') }}{% endif %}
+      </button>
+    </form>
+  </div>
+
+  {% if error == 'busy' %}
+  <div class="mb-4 rounded-md border border-red-800/60 bg-red-950/30 px-3 py-2 text-sm text-red-300">
+    {{ t('workers.busy_error') }}
+  </div>
+  {% endif %}
+
+  <div class="rounded-lg border border-slate-700 bg-slate-900 overflow-hidden">
+    <table class="w-full text-left">
+      <thead>
+        <tr class="bg-slate-800/80 text-[10px] uppercase tracking-widest text-slate-400">
+          <th class="py-2 px-3 font-bold">{{ t('workers.col.name') }}</th>
+          <th class="py-2 px-3 font-bold">{{ t('workers.col.status') }}</th>
+          <th class="py-2 px-3 font-bold">{{ t('workers.col.last_seen') }}</th>
+          <th class="py-2 px-3 font-bold">{{ t('workers.col.registered') }}</th>
+          <th class="py-2 px-3 font-bold">{{ t('workers.col.version') }}</th>
+          <th class="py-2 px-3 font-bold">{{ t('workers.col.capabilities') }}</th>
+          <th class="py-2 px-3 font-bold">{{ t('workers.col.metrics') }}</th>
+          <th class="py-2 px-3 font-bold">{{ t('workers.col.job') }}</th>
+          <th class="py-2 px-3 font-bold text-right">{{ t('workers.col.actions') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for w in workers %}
+        <tr class="border-t border-slate-800 hover:bg-slate-800/40 align-top">
+          <td class="py-3 px-3">
+            <div class="text-sm font-semibold text-slate-200">{{ w.name }}</div>
+            <div class="text-[10px] text-slate-500 font-mono mt-0.5">#{{ w.id }} · {{ w.worker_key }}</div>
+          </td>
+          <td class="py-3 px-3">
+            {% if not w.enabled %}
+              <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-bold bg-slate-800 text-slate-400 border border-slate-700">{{ t('workers.state.disabled') }}</span>
+            {% elif w.online and w.job_id %}
+              <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-bold bg-blue-900/60 text-blue-300 border border-blue-700">{{ t('workers.state.busy') }}</span>
+            {% elif w.online %}
+              <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-bold bg-green-900/60 text-green-300 border border-green-700">{{ t('workers.state.idle') }}</span>
+            {% else %}
+              <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-bold bg-red-900/60 text-red-300 border border-red-700">{{ t('workers.state.offline') }}</span>
+            {% endif %}
+          </td>
+          <td class="py-3 px-3 text-xs text-slate-400">{{ w.last_seen or '—' }}</td>
+          <td class="py-3 px-3 text-xs text-slate-400">{{ w.created_at or '—' }}</td>
+          <td class="py-3 px-3 text-xs text-slate-400 font-mono">{{ w.version or '—' }}</td>
+          <td class="py-3 px-3 text-xs text-slate-400 font-mono">
+            {% if w.accel %}
+              <div>{{ w.accel_requested or '' }}{% if w.accel_requested and w.accel != w.accel_requested %} → {% endif %}{% if w.accel != w.accel_requested %}{{ w.accel }}{% endif %}</div>
+            {% else %}—{% endif %}
+            {% if w.path_mappings %}
+              <div class="mt-1 text-[10px] text-slate-500 font-sans">
+                {% for src, dst in w.path_mappings.items() %}<div>{{ src }} → {{ dst }}</div>{% endfor %}
+              </div>
+            {% endif %}
+          </td>
+          <td class="py-3 px-3 text-xs text-slate-400">
+            {% if w.metrics %}
+              <div>{{ w.metrics.get('jobs_completed', 0) }} ✓ · {{ w.metrics.get('jobs_failed', 0) }} ✕</div>
+              {% if w.metrics.get('last_error') %}
+                <div class="text-[10px] text-red-400 break-words mt-0.5" title="{{ w.metrics.get('last_error') }}">{{ w.metrics.get('last_error') }}</div>
+              {% endif %}
+            {% else %}—{% endif %}
+          </td>
+          <td class="py-3 px-3 text-xs text-slate-400">
+            {% if w.media_name %}
+              <div class="font-mono text-slate-300 break-all">#{{ w.job_id }} · {{ w.media_name }}</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">{{ w.job_status }}{% if w.progress_pct is not none %} · {{ w.progress_pct|round(1) }}%{% endif %}</div>
+            {% else %}—{% endif %}
+          </td>
+          <td class="py-3 px-3 text-right">
+            {% if not w.job_id %}
+            <form method="post" action="/system/workers/{{ w.id }}/delete" onsubmit="return confirm('{{ t('workers.confirm_remove') }}');">
+              <button type="submit" class="px-2 py-1 rounded bg-slate-800 border border-slate-700 text-[11px] text-slate-300 hover:bg-red-900/40 hover:text-red-300">{{ t('workers.remove') }}</button>
+            </form>
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr class="border-t border-slate-800">
+          <td colspan="9" class="py-8 text-center text-sm text-slate-500">{{ t('workers.empty') }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

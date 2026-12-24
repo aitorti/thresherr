@@ -7,10 +7,16 @@
 
   <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
     <h1 class="text-2xl font-extrabold text-slate-100">{{ t('status.title') }}</h1>
-    <a href="/system/status"
-       class="px-4 py-2 rounded-md bg-amber-600 text-sm text-slate-950 font-bold hover:bg-amber-500 transition-colors">
-      {{ t('status.refresh') }}
-    </a>
+    <div class="flex items-center gap-2">
+      <a href="/system/workers"
+         class="px-4 py-2 rounded-md bg-slate-800 border border-slate-700 text-sm font-bold text-slate-200 hover:bg-slate-700 transition-colors">
+        {{ t('nav.workers') }}
+      </a>
+      <a href="/system/status"
+         class="px-4 py-2 rounded-md bg-amber-600 text-sm text-slate-950 font-bold hover:bg-amber-500 transition-colors">
+        {{ t('status.refresh') }}
+      </a>
+    </div>
   </div>
 
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">

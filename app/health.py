@@ -178,6 +178,20 @@ def worker_state(db) -> dict:
     hb = parse_setting_ts(_get_setting(db, "worker_heartbeat"))
     started = parse_setting_ts(_get_setting(db, "worker_started_at"))
     paused = (_get_setting(db, "worker_paused") or "0") == "1"
+
+    # Phase 2 HTTP workers: freshest last_seen from the workers table.
+    try:
+        latest_worker = (
+            db.query(models.Worker)
+            .filter(models.Worker.enabled == True)  # noqa: E712
+            .order_by(models.Worker.last_seen.desc())
+            .first()
+        )
+        if latest_worker and latest_worker.last_seen:
+            if hb is None or latest_worker.last_seen > hb:
+                hb = latest_worker.last_seen
+    except Exception:
+        pass
     now = utcnow_naive()
 
     busy = (
@@ -204,13 +218,29 @@ def worker_state(db) -> dict:
         else:
             state = "stopped"
 
+    # Prefer the active Phase 2 Job's media file for the busy label.
+    busy_file = busy.file_name if busy else None
+    try:
+        active_job = (
+            db.query(models.Job)
+            .filter(models.Job.status.in_(("leased", "running")))
+            .order_by(models.Job.id.desc())
+            .first()
+        )
+        if active_job:
+            mf = db.query(models.MediaFile).filter(models.MediaFile.id == active_job.media_file_id).first()
+            if mf:
+                busy_file = mf.file_name
+    except Exception:
+        pass
+
     return {
         "alive": alive,
         "state": state,
         "last_seen": hb,
         "age_seconds": age,
         "started_at": started,
-        "busy_file": busy.file_name if busy else None,
+        "busy_file": busy_file,
         "busy_minutes": busy_minutes,
         "paused": paused,
     }

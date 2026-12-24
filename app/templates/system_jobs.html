@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="max-w-6xl">
+  <div class="text-xs text-slate-500 font-semibold mb-1">{{ t('nav.system') }} → {{ t('jobs.title') }}</div>
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+    <h1 class="text-2xl font-extrabold text-slate-100">{{ t('jobs.title') }}</h1>
+    <a href="/system/jobs" class="px-3 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 hover:bg-slate-700">{{ t('jobs.refresh') }}</a>
+  </div>
+
+  <div class="flex flex-wrap items-center gap-2 mb-4 text-xs">
+    <a href="/system/jobs" class="px-2.5 py-1 rounded-md border {% if status_filter == 'all' %}bg-amber-600 text-slate-950 border-amber-500 font-bold{% else %}bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800{% endif %}">{{ t('jobs.filter.all') }} · {{ total_jobs }}</a>
+    {% for st in ('queued', 'leased', 'running', 'completed', 'failed', 'expired') %}
+    {% if counts.get(st, 0) %}
+    <a href="/system/jobs?status={{ st }}" class="px-2.5 py-1 rounded-md border {% if status_filter == st %}bg-amber-600 text-slate-950 border-amber-500 font-bold{% else %}bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800{% endif %}">{{ t('jobs.status.' ~ st) }} · {{ counts.get(st, 0) }}</a>
+    {% endif %}
+    {% endfor %}
+  </div>
+
+  <div class="rounded-lg border border-slate-700 bg-slate-900 overflow-hidden">
+    <table class="w-full text-left">
+      <thead>
+        <tr class="bg-slate-800/80 text-[10px] uppercase tracking-widest text-slate-400">
+          <th class="py-2 px-3 font-bold">{{ t('jobs.col.id') }}</th>
+          <th class="py-2 px-3 font-bold">{{ t('jobs.col.media') }}</th>
+          <th class="py-2 px-3 font-bold">{{ t('jobs.col.worker') }}</th>
+          <th class="py-2 px-3 font-bold">{{ t('jobs.col.status') }}</th>
+          <th class="py-2 px-3 font-bold">{{ t('jobs.col.attempt') }}</th>
+          <th class="py-2 px-3 font-bold">{{ t('jobs.col.created') }}</th>
+          <th class="py-2 px-3 font-bold">{{ t('jobs.col.started') }}</th>
+          <th class="py-2 px-3 font-bold">{{ t('jobs.col.finished') }}</th>
+          <th class="py-2 px-3 font-bold">{{ t('jobs.col.error') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for j in jobs %}
+        <tr class="border-t border-slate-800 hover:bg-slate-800/40 align-top">
+          <td class="py-3 px-3 text-xs font-mono text-slate-400">#{{ j.id }}</td>
+          <td class="py-3 px-3 text-xs">
+            <div class="font-mono text-slate-200 break-all">{{ j.media_name or ('media #' ~ j.media_id) }}</div>
+            {% if j.progress_pct is not none %}<div class="text-[10px] text-slate-500 mt-0.5">{{ j.progress_pct|round(1) }}%</div>{% endif %}
+          </td>
+          <td class="py-3 px-3 text-xs text-slate-400">{{ j.worker_name or ('#' ~ j.worker_id if j.worker_id else '—') }}</td>
+          <td class="py-3 px-3 text-[11px]">
+            {% if j.status == 'completed' %}<span class="font-bold text-green-300">{{ t('jobs.status.completed') }}</span>
+            {% elif j.status in ('failed', 'expired') %}<span class="font-bold text-red-300">{{ t('jobs.status.' ~ j.status) }}</span>
+            {% elif j.status in ('running', 'leased') %}<span class="font-bold text-blue-300">{{ t('jobs.status.' ~ j.status) }}</span>
+            {% else %}<span class="font-bold text-slate-400">{{ t('jobs.status.' ~ j.status) }}</span>{% endif %}
+          </td>
+          <td class="py-3 px-3 text-xs text-slate-400 font-mono">{{ j.attempt }}</td>
+          <td class="py-3 px-3 text-xs text-slate-400">{{ j.created_at or '—' }}</td>
+          <td class="py-3 px-3 text-xs text-slate-400">{{ j.started_at or '—' }}</td>
+          <td class="py-3 px-3 text-xs text-slate-400">{{ j.finished_at or '—' }}</td>
+          <td class="py-3 px-3 text-xs text-red-300 break-words max-w-[240px]" title="{{ j.error or '' }}">{{ j.error or '—' }}</td>
+        </tr>
+        {% else %}
+        <tr class="border-t border-slate-800">
+          <td colspan="9" class="py-8 text-center text-sm text-slate-500">{{ t('jobs.empty') }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

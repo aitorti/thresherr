@@ -111,7 +111,7 @@ def detect_audio_language(file_path: str, stream_index: int, base_url: str):
 
 def resolve_und_for_media(media, db, base_url: str) -> bool:
     """Resolve und audio/subtitle tracks on one file, saving stream overrides."""
-    from worker import inspect_file  # lazy: worker imports scanner/tasks
+    from engine import inspect_file
     try:
         inspection = inspect_file(media)
     except Exception as exc:
