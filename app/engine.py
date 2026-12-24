@@ -678,6 +678,7 @@ def build_job_plan(
     media: Any,
     profile: Any,
     inspection: dict,
+    accel: str | None = None,
 ) -> dict:
     """
     Build a job_plan based on inspection and profile.
@@ -705,7 +706,7 @@ def build_job_plan(
             "container": inspection.get("container"),
             "duration": inspection.get("duration"),
         },
-        "video": decide_video_stream(inspection, profile),
+        "video": decide_video_stream(inspection, profile, accel=accel),
         "audio": {
             "strategy": "cleanup",
             "target_codec": profile.audio_codec,
@@ -794,7 +795,7 @@ def _video_is_hdr(video_info: dict) -> bool:
     )
 
 
-def decide_video_stream(inspection: dict, profile: Any) -> dict:
+def decide_video_stream(inspection: dict, profile: Any, accel: str | None = None) -> dict:
     """
     Decide what to do with the video stream (phase 2).
 
@@ -805,6 +806,7 @@ def decide_video_stream(inspection: dict, profile: Any) -> dict:
 
     Returns the 'video' section of the job plan.
     """
+    use_accel = accel or ACCEL
     src = inspection.get("video") or {}
     codec = src.get("codec")
     height = src.get("height")
@@ -836,14 +838,14 @@ def decide_video_stream(inspection: dict, profile: Any) -> dict:
     if needs_bitrate:
         reasons.append(f"bitrate {bitrate}>{max_kbps}k")
 
-    defaults = compat.accel_defaults(ACCEL, target)
+    defaults = compat.accel_defaults(use_accel, target)
     decision = {
         "action": "transcode",
         "reason": ", ".join(reasons),
         "codec": codec,
         "target_codec": target,
         "target_codec_name": target_ff,
-        "encoder": compat.accel_encoder(ACCEL, target),
+        "encoder": compat.accel_encoder(use_accel, target),
         "quality": dict(defaults),
         "hdr": _video_is_hdr(src),
     }

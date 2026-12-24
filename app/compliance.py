@@ -25,7 +25,7 @@ import os
 import re
 
 import compat
-from worker import build_job_plan
+from engine import build_job_plan
 
 
 def _allowed_languages(raw: str | None) -> list[str]:

@@ -28,7 +28,8 @@ import tasks
 import compliance
 import connect
 import compat
-import worker
+import engine as job_engine
+import job_queue
 import language_detect
 
 from settings import get_setting as _get_setting, set_setting as _set_setting
@@ -439,7 +440,7 @@ def _requeue_expired_leases(db: Session) -> int:
 def _claim_next_worker_job(db: Session, worker_row: models.Worker) -> dict | None:
     _requeue_expired_leases(db)
     try:
-        worker.requeue_retryable_failures(db)
+        job_queue.requeue_retryable_failures(db)
     except Exception:
         db.rollback()
     for _ in range(3):
@@ -474,8 +475,16 @@ def _claim_next_worker_job(db: Session, worker_row: models.Worker) -> dict | Non
             db.commit()
             continue
         try:
-            inspection = worker.inspect_file(media)
-            plan = worker.build_job_plan(media, profile, inspection)
+            caps = {}
+            if worker_row.capabilities:
+                try:
+                    caps = json.loads(worker_row.capabilities) or {}
+                except Exception:
+                    caps = {}
+            accel_info = caps.get("accel") if isinstance(caps, dict) else {}
+            accel = accel_info.get("effective") if isinstance(accel_info, dict) else None
+            inspection = job_engine.inspect_file(media)
+            plan = job_engine.build_job_plan(media, profile, inspection, accel=accel)
         except Exception as exc:
             db.rollback()
             media = db.query(models.MediaFile).filter(models.MediaFile.id == media.id).first()
@@ -490,8 +499,8 @@ def _claim_next_worker_job(db: Session, worker_row: models.Worker) -> dict | Non
         final_path = None
         recycle_enabled, recycle_path = False, None
         try:
-            naming_enabled, naming_template = worker._naming_config(db)
-            new_name = worker.naming_output_name(media, plan, inspection, naming_enabled, naming_template)
+            naming_enabled, naming_template = job_queue.naming_config(db)
+            new_name = job_engine.naming_output_name(media, plan, inspection, naming_enabled, naming_template)
             directory = os.path.dirname(media.full_path)
             if new_name:
                 final_path = naming.unique_dest_path(directory, new_name)
@@ -812,7 +821,7 @@ def worker_fail(
         media.warnings = data.get("warnings")
     _clear_progress(media)
     try:
-        worker._schedule_retry(media)
+        job_queue.schedule_retry(media)
     except Exception:
         pass
 
@@ -1762,7 +1771,7 @@ def delete_library(library_id: int, db: Session = Depends(get_db)):
 def _compliant_with_fresh_probe(media) -> bool:
     """True when the file already matches the profile (fresh ffprobe)."""
     try:
-        inspection = worker.inspect_file(media)
+        inspection = job_engine.inspect_file(media)
     except Exception:
         return False
     if not inspection:
@@ -1811,7 +1820,7 @@ def enqueue_media(media_id: int, request: Request, db: Session = Depends(get_db)
     # compliance). If the probe fails entirely we are conservative: the
     # file is treated as 'undetermined' and a human must decide.
     try:
-        inspection = worker.inspect_file(media)
+        inspection = job_engine.inspect_file(media)
     except Exception:
         inspection = None
 
@@ -2447,8 +2456,8 @@ def simulate_media(media_id: int, db: Session = Depends(get_db)):
     if media.library is None or media.library.profile is None:
         raise HTTPException(status_code=400, detail="No library profile")
     try:
-        inspection = worker.inspect_file(media)
-        plan = worker.build_job_plan(media, media.library.profile, inspection)
+        inspection = job_engine.inspect_file(media)
+        plan = job_engine.build_job_plan(media, media.library.profile, inspection)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"simulation failed: {exc}")
 
@@ -3143,7 +3152,7 @@ def auto_detect_language(media_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Media file not found")
 
     try:
-        inspection = worker.inspect_file(media)
+        inspection = job_engine.inspect_file(media)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"ffprobe failed: {exc}")
 
