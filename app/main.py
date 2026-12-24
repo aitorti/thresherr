@@ -1468,6 +1468,8 @@ def rescan_media(media_id: int, request: Request, db: Session = Depends(get_db))
         media.verification_result = None
         media.last_error = None
         media.warnings = None
+        media.retry_count = 0
+        media.next_retry_at = None
         db.commit()
         ui_logger.info("Rescanned media_file id=%s (%s) -> pending", media.id, media.file_name)
 
@@ -1696,6 +1698,8 @@ def rescan_library(
         media.verification_result = None
         media.last_error = None
         media.warnings = None
+        media.retry_count = 0
+        media.next_retry_at = None
         reset += 1
 
     db.commit()

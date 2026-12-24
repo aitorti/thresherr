@@ -128,6 +128,18 @@ def _ensure_schema_columns() -> None:
                 )
                 con.commit()
                 print("[database] added column media_files.subtitle_types")
+            if cols and "retry_count" not in cols:
+                con.execute(
+                    "ALTER TABLE media_files ADD COLUMN retry_count INTEGER"
+                )
+                con.commit()
+                print("[database] added column media_files.retry_count")
+            if cols and "next_retry_at" not in cols:
+                con.execute(
+                    "ALTER TABLE media_files ADD COLUMN next_retry_at DATETIME"
+                )
+                con.commit()
+                print("[database] added column media_files.next_retry_at")
             if cols and "unreadable_at" not in cols:
                 con.execute(
                     "ALTER TABLE media_files ADD COLUMN unreadable_at DATETIME"

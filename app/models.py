@@ -187,6 +187,9 @@ class MediaFile(Base):
         Text,
         nullable=True
     )
+    # Automatic retry state for failed jobs.
+    retry_count = Column(Integer, nullable=True, default=0)
+    next_retry_at = Column(DateTime, nullable=True)
     # Blocking error message if status == failed
 
 

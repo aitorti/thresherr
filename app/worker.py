@@ -34,6 +34,11 @@ models.Base.metadata.create_all(bind=engine)
 
 WORKER_SLEEP_SECONDS = 5
 
+# Automatic retries for failed jobs: 2 retries after the first attempt,
+# spaced by this delay; after that the job stays failed for manual review.
+MAX_AUTO_RETRIES = 2
+AUTO_RETRY_DELAY_SECONDS = 300
+
 # Jobs stuck in 'processing' for longer than this are considered stale
 # (crashed/killed worker) and are automatically re-queued.
 STALE_PROCESSING_TIMEOUT_MINUTES = 60
@@ -211,6 +216,48 @@ def _normalize_subtitle_codec(codec_name: str | None) -> str | None:
 # -------------------------------------------------
 # Job claiming
 # -------------------------------------------------
+
+def _schedule_retry(job: models.MediaFile) -> None:
+    """Schedule another automatic attempt if retries remain."""
+    try:
+        count = int(job.retry_count or 0)
+    except (TypeError, ValueError):
+        count = 0
+    job.retry_count = count
+    if count < MAX_AUTO_RETRIES:
+        job.next_retry_at = _utcnow() + timedelta(seconds=AUTO_RETRY_DELAY_SECONDS)
+    else:
+        job.next_retry_at = None
+
+
+def requeue_retryable_failures(db: Session) -> int:
+    """Move failed jobs whose retry delay elapsed back to queued."""
+    now = _utcnow()
+    rows = (
+        db.query(models.MediaFile)
+        .filter(models.MediaFile.status == "failed")
+        .all()
+    )
+    queued = 0
+    for job in rows:
+        try:
+            count = int(job.retry_count or 0)
+        except (TypeError, ValueError):
+            count = 0
+        if count >= MAX_AUTO_RETRIES:
+            continue
+        if job.next_retry_at is not None and job.next_retry_at > now:
+            continue
+        job.status = "queued"
+        job.retry_count = count + 1
+        job.next_retry_at = None
+        _clear_job_progress(job)
+        queued += 1
+    if queued:
+        db.commit()
+        logger.info("Auto-retrying %s failed job(s)", queued)
+    return queued
+
 
 def claim_next_job(db: Session) -> models.MediaFile | None:
     """
@@ -2067,9 +2114,13 @@ def process_job(db: Session, job: models.MediaFile) -> None:
             # its real languages, so stale overrides would block the
             # profile-compliance check (and the amber highlight).
             job.stream_overrides = None
+            job.retry_count = 0
+            job.next_retry_at = None
+            job.last_error = None
         else:
             job.status = "failed"
             job.last_error = verification
+            _schedule_retry(job)
             # Do not leave the non-compliant temp output behind
             remove_temp_output(job)
 
@@ -2090,6 +2141,7 @@ def process_job(db: Session, job: models.MediaFile) -> None:
             job.last_error = f"worker exception: {exc}"
             job.finished_at = _utcnow()
             _clear_job_progress(job)
+            _schedule_retry(job)
             db.commit()
             remove_temp_output(job)
             logger.error("Marked job id=%s as failed: %s", job.id, exc)
@@ -2138,6 +2190,7 @@ def run_worker():
                 time.sleep(WORKER_SLEEP_SECONDS)
                 continue
 
+            requeue_retryable_failures(db)
             job = claim_next_job(db)
 
             if not job:
