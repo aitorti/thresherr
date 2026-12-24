@@ -501,5 +501,6 @@
   "fileinfo.sim_transcode": "transcode",
   "fileinfo.sim_removed": "Removed",
   "fileinfo.sim_cleanup": "Metadata cleanup",
-  "fileinfo.sim_none": "—"
+  "fileinfo.sim_none": "—",
+  "fileinfo.sim_remove": "remove"
 }

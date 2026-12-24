@@ -1345,6 +1345,7 @@
       simSubs: {{ t('fileinfo.sim_subs')|tojson }},
       simCopy: {{ t('fileinfo.sim_copy')|tojson }},
       simTranscode: {{ t('fileinfo.sim_transcode')|tojson }},
+      simRemove: {{ t('fileinfo.sim_remove')|tojson }},
       simRemoved: {{ t('fileinfo.sim_removed')|tojson }},
       simCleanup: {{ t('fileinfo.sim_cleanup')|tojson }},
       simNone: {{ t('fileinfo.sim_none')|tojson }},
@@ -1387,6 +1388,11 @@
         container.appendChild(d);
       });
     }
+    function simActionLabel(action) {
+      if (action === "transcode") return I18N.simTranscode;
+      if (action === "remove") return I18N.simRemove;
+      return I18N.simCopy;
+    }
     function trackSimLine(t, planned) {
       const parts = [`#${t.index}`, t.language || "und", t.codec || ""];
       if (t.channels) parts.push(`${t.channels}ch`);
@@ -1394,9 +1400,9 @@
       let line = parts.filter(Boolean).join(" · ");
       if (planned) {
         if (t.out_title) line += ` → ${t.out_title}`;
-        if (t.action) line += ` [${t.action === "transcode" ? I18N.simTranscode : I18N.simCopy}]`;
-      } else if (t.title) {
-        line += ` · "${t.title}"`;
+      } else {
+        if (t.title) line += ` · "${t.title}"`;
+        if (t.action) line += ` [${simActionLabel(t.action)}]`;
       }
       return line;
     }
@@ -1409,24 +1415,19 @@
       const plan = data.planned || {};
       addSimBlock(curEl, I18N.simContainer, [cur.container]);
       const cv = cur.video || {};
-      addSimBlock(curEl, I18N.simVideo, [
-        [cv.codec_label || cv.codec, cv.resolution,
-         cv.bitrate ? Math.round(cv.bitrate / 1000) + " kbps" : null].filter(Boolean).join(" · ")
-      ]);
+      let curVideoLine = [cv.codec_label || cv.codec, cv.resolution,
+         cv.bitrate ? Math.round(cv.bitrate / 1000) + " kbps" : null].filter(Boolean).join(" · ");
+      if (cv.action) curVideoLine += ` [${simActionLabel(cv.action)}]`;
+      addSimBlock(curEl, I18N.simVideo, [curVideoLine]);
       addSimBlock(curEl, I18N.simAudio, (cur.audio || []).map((t) => trackSimLine(t, false)));
       addSimBlock(curEl, I18N.simSubs, (cur.subtitles || []).map((t) => trackSimLine(t, false)));
       addSimBlock(planEl, I18N.simContainer, [plan.container]);
       const pv = plan.video || {};
       addSimBlock(planEl, I18N.simVideo, [
-        [pv.action === "transcode" ? I18N.simTranscode : I18N.simCopy,
-         pv.codec_label || pv.codec, pv.resolution].filter(Boolean).join(" · ")
+        [pv.codec_label || pv.codec, pv.resolution].filter(Boolean).join(" · ")
       ]);
       addSimBlock(planEl, I18N.simAudio, (plan.audio || []).map((t) => trackSimLine(t, true)));
       addSimBlock(planEl, I18N.simSubs, (plan.subtitles || []).map((t) => trackSimLine(t, true)));
-      const removed = [];
-      (plan.removed_audio || []).forEach((t) => removed.push(`#${t.index} ${t.language || "und"} ${t.codec || ""}`.trim()));
-      (plan.removed_subtitles || []).forEach((t) => removed.push(`#${t.index} ${t.language || "und"} ${t.codec || ""}`.trim()));
-      if (removed.length) addSimBlock(planEl, I18N.simRemoved, removed);
       addSimBlock(planEl, I18N.simCleanup, [I18N.yes + (data.spam_count ? ` (${data.spam_count})` : "")]);
     }
     function showInfo(data) {

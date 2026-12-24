@@ -1995,6 +1995,8 @@ def simulate_media(media_id: int, db: Session = Depends(get_db)):
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"simulation failed: {exc}")
 
+    audio_action = {s.get("index"): s.get("action") for s in plan.get("audio", {}).get("streams", [])}
+    subs_action = {s.get("index"): s.get("action") for s in plan.get("subtitles", {}).get("streams", [])}
     cur_v = inspection.get("video") or {}
     cur_video = {
         "codec": cur_v.get("codec"),
@@ -2003,15 +2005,18 @@ def simulate_media(media_id: int, db: Session = Depends(get_db)):
         "width": cur_v.get("width"),
         "height": cur_v.get("height"),
         "bitrate": cur_v.get("bitrate"),
+        "action": (plan.get("video") or {}).get("action"),
     }
     cur_audio = [
         {"index": s.get("index"), "language": s.get("language"), "codec": s.get("codec"),
-         "channels": s.get("channels"), "title": s.get("title")}
+         "channels": s.get("channels"), "title": s.get("title"),
+         "action": audio_action.get(s.get("index"))}
         for s in (inspection.get("audio_streams") or [])
     ]
     cur_subs = [
         {"index": s.get("index"), "language": s.get("language"), "codec": s.get("codec"),
-         "sub_type": s.get("sub_type"), "title": s.get("title")}
+         "sub_type": s.get("sub_type"), "title": s.get("title"),
+         "action": subs_action.get(s.get("index"))}
         for s in (inspection.get("subtitle_streams") or [])
     ]
 
